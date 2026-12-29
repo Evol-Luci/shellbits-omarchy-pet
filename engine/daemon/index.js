@@ -21,6 +21,7 @@ import { warmupDesktopContext } from '../utils/desktop-context.js';
 import { startServer } from '../server/server.js';
 import { announceSaveRecovery, buildStateSnapshot, clearReactionTimer, createDaemonRuntime, enqueueMilestone, getPendingEgg, notifyCareAlerts, setReaction, SseHub, } from './state.js';
 import { createApiHandler } from './routes.js';
+import { createPhoneDoor } from './phone.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -81,6 +82,7 @@ async function main() {
     }
     announceSaveRecovery(runtime, sseHub);
     let shuttingDown = false;
+    let stopPhone = () => { };
     let keepAliveTimer = null;
     let metabolismTimer = null;
     let anomalyTimer = null;
@@ -119,6 +121,7 @@ async function main() {
         }
         catch { }
         sseHub.closeAll();
+        stopPhone();
         if (server) {
             const s = server;
             const forceTimer = setTimeout(() => process.exit(0), 1500);
@@ -167,7 +170,8 @@ async function main() {
         setWindowLayer: () => { },
         exit: shutdown,
     });
-    apiHandler = createApiHandler(runtime, sseHub);
+    const phone = createPhoneDoor({ onChat: () => sseHub.broadcastState(), onSync: () => sseHub.broadcastState(), onMilestone: (msg) => enqueueMilestone(runtime, sseHub, msg) });
+    apiHandler = createApiHandler(runtime, sseHub, phone);
     try {
         apiKey = ensureApiKey();
     }
@@ -175,6 +179,9 @@ async function main() {
         console.error('[Daemon] Cannot save the access key in the data folder:', err);
         process.exit(1);
     }
+    stopPhone = phone.stop;
+    // Stays closed until a phone is paired
+    void phone.openIfPaired();
     process.stdout.write(`SHELLBITS_DAEMON_READY port=${server.address().port}\n`);
     // Async Ollama warmup + 4-minute keepalive
     onOllamaStatus((problem) => {

@@ -1,5 +1,6 @@
 import { getGlobalConfig, saveGlobalConfig } from '../utils/config.js';
 import { SHOP_HATS } from './types.js';
+import { payOnce } from './points.js';
 import { getCompanion } from './roster.js';
 import { AUTO_FEEDER_COST, AUTO_FEEDER_MS, CRON_CARETAKER_COST, CRON_CARETAKER_MS, CRON_CARETAKER_MIN_PETS, SANITATION_COST, SANITATION_MIN_PETS, SANITATION_MIN_BOND, CARE_ITEM_MAX_MS, extendCover, } from './selfCare.js';
 export const CARE_ITEM_TYPES = ['auto-feeder', 'cron-caretaker', 'sanitation'];
@@ -49,7 +50,7 @@ export function buyCareItem(type, now = Date.now()) {
             return { success: false, msg: `Sanitation Subroutine unlocks at ${SANITATION_MIN_PETS} ShellBits or Bond Level ${SANITATION_MIN_BOND}.` };
         if (pts < SANITATION_COST)
             return { success: false, msg: `You need ${SANITATION_COST} points! (Balance: ${pts})` };
-        config.globalPoints = pts - SANITATION_COST;
+        payOnce(config, SANITATION_COST, 'buy:sanitation');
         config.sanitationSubroutine = true;
         for (const c of config.companions || [])
             if (c)
@@ -93,7 +94,7 @@ export function buyEgg(type = 'mystery') {
         }
         if ((config.globalPoints || 0) < cost)
             return { success: false, msg: `You need ${cost} points! (Balance: ${config.globalPoints})` };
-        config.globalPoints -= cost;
+        payOnce(config, cost, 'buy:arcade-pack');
         if (!config.unlockedGames)
             config.unlockedGames = [];
         config.unlockedGames.push('bytestack');
@@ -135,7 +136,7 @@ export function buyHatBox() {
     if (config.globalPoints < cost)
         return { success: false, msg: `You need ${cost} points! (Balance: ${config.globalPoints})` };
     const newHat = lockedShopHats[Math.floor(Math.random() * lockedShopHats.length)];
-    config.globalPoints -= cost;
+    payOnce(config, cost, `buy:hat:${newHat}`);
     if (!config.unlockedHats)
         config.unlockedHats = ['none'];
     config.unlockedHats.push(newHat);

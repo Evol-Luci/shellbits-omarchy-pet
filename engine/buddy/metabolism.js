@@ -226,9 +226,10 @@ export function tickMetabolism() {
  * Apply elapsed bio time to one companion: age, digestion, hunger, mood,
  * sickness, health and deep sleep. Self-care, caretakers and the Sanitation
  * Subroutine soften it. Rewards and bond XP are handled by the caller for the
- * on-screen pet only. Returns any milestone text.
+ * on-screen pet only. Returns any milestone text. Does not save. `calm` rules out
+ * new sickness, which is left to luck.
  */
-export function tickCompanionBio(buddy, config, now = Date.now()) {
+export function tickCompanionBio(buddy, config, now = Date.now(), calm = false) {
     if (buddy.isDeepSleep)
         return '';
     let last = buddy.lastUpdate || now;
@@ -243,7 +244,7 @@ export function tickCompanionBio(buddy, config, now = Date.now()) {
     let milestoneMsg = '';
     while (last < now && !buddy.isDeepSleep) {
         const step = Math.min(now, last + REPLAY_STEP_MS);
-        milestoneMsg += tickBioStep(buddy, config, step, step - last, replaying);
+        milestoneMsg += tickBioStep(buddy, config, step, step - last, replaying || calm);
         last = step;
     }
     buddy.lastUpdate = now;

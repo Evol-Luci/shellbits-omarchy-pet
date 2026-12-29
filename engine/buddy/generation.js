@@ -71,15 +71,19 @@ export function rollPet(rng, egg, shinyCharm = 0) {
         rarity, eye, hat: hat(rarity === 'common' ? 0.1 : 1), shiny: luckyShiny, stats: dealStats(rng, rarity),
     };
 }
-export function hatchNewCompanion(type = 'mystery') {
+/**
+ * The same egg always gives the same pet, id included, so an egg hatched on the
+ * phone and on the PC is still one pet. Without an egg it is pure luck.
+ */
+export function hatchNewCompanion(type = 'mystery', eggId) {
     const config = getGlobalConfig();
-    const seed = Date.now().toString() + Math.random().toString();
+    const seed = eggId ?? Date.now().toString() + Math.random().toString();
     const rng = mulberry32(hashString(seed));
     const bones = rollPet(rng, type, config.shinyCharmTier ?? 0);
     const trait = oneOf(rng, TRAITS);
     const interest = oneOf(rng, INTERESTS);
     const specialty = oneOf(rng, SPECIALTIES);
-    const petId = 'p_' + Math.random().toString(36).substr(2, 9);
+    const petId = eggId ? `p_${eggId}` : 'p_' + Math.random().toString(36).substr(2, 9);
     const newCompanion = {
         ...bones,
         id: petId,

@@ -1028,6 +1028,13 @@ Item {
     })
   }
 
+  // Pairing: "pair", "list" or "remove". The answer goes only to the page that asked
+  function askPhone(what, body, onDone) {
+    _sendJsonXhr("POST", "/api/phone/" + what, JSON.stringify(body || {}), 12000, function(ok, status, parsed) {
+      if (!destroying) onDone(ok && parsed ? parsed : null)
+    })
+  }
+
   function restoreBackup(backupId) {
     enqueuePost("/api/save/restore", { id: String(backupId || "") })
     settingsReload.restart()

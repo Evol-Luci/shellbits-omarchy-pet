@@ -3,6 +3,8 @@
 ## Nightly (next version)
 
 - Sigil Cracker shows its hints as two numbers, right slot and wrong slot, so they no longer look like marks for each symbol
+- Settings has a "Connect a phone" button for the Android app, which is still being tested
+- Level-ups in the panel and the arcade at the same time no longer lose bond XP
 
 ## 1.0.3
 

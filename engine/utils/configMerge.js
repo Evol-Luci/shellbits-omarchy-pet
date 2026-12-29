@@ -141,6 +141,11 @@ function mergeArray(key, base, mine, disk) {
     });
     return out;
 }
+/** All XP since hatching: level n takes n * 100 XP to leave. */
+function totalXP(pet) {
+    const level = pet.bondLevel ?? 1;
+    return 50 * level * (level - 1) + (pet.bondXP ?? 0);
+}
 function mergeValue(key, parentKey, base, mine, disk) {
     if (deepEqual(mine, base))
         return clone(disk);
@@ -167,12 +172,39 @@ function mergeValue(key, parentKey, base, mine, disk) {
             if (v !== undefined)
                 out[k] = v;
         }
+        if (typeof mine.bondLevel === 'number' && typeof disk.bondLevel === 'number') {
+            // XP starts over at each level, so it only adds up as a total. Whatever is
+            // past the next level stays in bondXP, and the level-up pays its reward.
+            out.bondLevel = Math.max(mine.bondLevel, disk.bondLevel);
+            out.bondXP = Math.max(0, totalXP(disk) + totalXP(mine) - totalXP(base) - totalXP({ bondLevel: out.bondLevel }));
+        }
         return out;
     }
     return clone(mine);
 }
+/** Both sides add up, except what happens once: two devices that both noticed it are paid once. */
+function mergePoints(out, base, mine, disk) {
+    let twice = 0;
+    let earnedTwice = 0;
+    for (const key of Object.keys(mine.paidOnce ?? {})) {
+        if (base.paidOnce?.[key] !== undefined || disk.paidOnce?.[key] === undefined)
+            continue;
+        // The two can differ, such as a longer login streak on one: the larger one stays
+        const [one, other] = [mine.paidOnce[key], disk.paidOnce[key]];
+        const points = Math.abs(one) < Math.abs(other) ? one : other;
+        twice += points;
+        if (points > 0)
+            earnedTwice += points;
+    }
+    if (!twice && !earnedTwice)
+        return;
+    const sum = (key) => (disk[key] ?? 0) + (mine[key] ?? 0) - (base[key] ?? 0);
+    out.globalPoints = Math.max(0, sum('globalPoints') - twice);
+    out.lifetimePoints = Math.max(0, sum('lifetimePoints') - earnedTwice);
+}
 export function mergeConfig(base, mine, disk) {
     const out = mergeValue('', '', base, mine, disk);
+    mergePoints(out, base, mine, disk);
     // An index into a merged roster must still point at a pet.
     const pets = Array.isArray(out.companions) ? out.companions.length : 0;
     if (typeof out.activeCompanionIndex === 'number' && (out.activeCompanionIndex < 0 || out.activeCompanionIndex >= pets)) {

@@ -351,7 +351,7 @@ export async function commentOnAction(action, rewards, statCtx) {
 }
 /** Talks to the on-screen pet. Only a real reply is remembered. */
 export async function chatWithBuddy(message, opts = {}) {
-    const companion = getCompanion();
+    const companion = opts.companion ?? getCompanion();
     if (!companion?.id)
         return { ok: false, problem: 'failed' };
     const activeEvent = getBuddyBirthdayEvent(companion.hatchedAt) || getSeasonalEvent();

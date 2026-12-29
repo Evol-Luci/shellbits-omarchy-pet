@@ -1,5 +1,6 @@
 import { getGlobalConfig, saveGlobalConfig } from '../utils/config.js';
 import { runPayout } from './runRewards.js';
+import { givePoints } from './points.js';
 import { getCompanion } from './roster.js';
 import { getPetContext, savePetContext } from '../utils/pet-context.js';
 import { checkCollectorSets, checkBondMilestones, checkCareMilestones, checkWealthTiers } from './achievements.js';
@@ -149,8 +150,7 @@ export function checkLoginStreak() {
         bonus = 100;
         msg = `🔥 ${streak}-day streak! +${bonus} pts`;
     }
-    config.globalPoints = (config.globalPoints || 0) + bonus;
-    config.lifetimePoints = (config.lifetimePoints || 0) + bonus;
+    givePoints(config, bonus, `login:${today}`);
     saveGlobalConfig(config);
     return { streakMsg: msg, points: bonus, streak };
 }

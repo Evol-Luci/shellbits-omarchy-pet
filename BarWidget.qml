@@ -31,7 +31,7 @@ Panel {
 
   property int activeTab: 0 // 0=INFO, 1=NEURAL, 2=COLLECT, 3=SHOP, 4=REGISTRY, 5=ARCADE
   property string shopSubSection: "shop"
-  // Full-panel page drawn over the tabs: "", "log", "settings", "help" or "thanks"
+  // Full-panel page drawn over the tabs: "", "log", "settings", "phone", "help" or "thanks"
   property string page: ""
   onActiveTabChanged: page = ""
   onPageChanged: if (page === "log" && service) service.markAlertsSeen()
@@ -144,6 +144,7 @@ Panel {
     if (root.page === "settings") return i18nStrings.t("header.sectionSettings")
     if (root.page === "help") return i18nStrings.t("header.sectionHelp")
     if (root.page === "thanks") return i18nStrings.t("header.sectionThanks")
+    if (root.page === "phone") return i18nStrings.t("header.sectionPhone")
     if (root.activeTab === 0) return i18nStrings.t(root.isEmergency ? "header.sectionEmergency" : "header.sectionDiagnostics")
     if (root.activeTab === 1) return i18nStrings.t("header.sectionNeural")
     if (root.activeTab === 2) return i18nStrings.t("header.sectionCollection")
@@ -778,6 +779,7 @@ Panel {
                     : root.page === "settings" ? settingsView.implicitHeight
                     : root.page === "help" ? helpView.implicitHeight
                     : root.page === "thanks" ? thanksView.implicitHeight
+                    : root.page === "phone" ? phoneView.implicitHeight
                     : root.activeTab === 0 ? companionTab.implicitHeight
                     : (root.activeTab === 1 ? talkTab.implicitHeight
                     : (root.activeTab === 2 ? rosterTab.implicitHeight
@@ -815,6 +817,23 @@ Panel {
                     onCloseRequested: root.page = ""
                     onReleaseInputFocus: keyCatcher.forceActiveFocus()
                     onThanksRequested: root.page = "thanks"
+                    onPhoneRequested: root.page = "phone"
+                  }
+
+                  PhoneView {
+                    id: phoneView
+                    visible: root.page === "phone"
+                    panelOpen: root.panelOpen
+                    width: parent.width
+                    service: root.service
+                    strings: i18nStrings
+                    foreground: root.foreground
+                    accent: root.sectionAccent
+                    warning: root.warning
+                    urgent: root.urgent
+                    dim: root.dim
+                    goodGreen: root.terminalGreen
+                    onCloseRequested: root.page = "settings"
                   }
 
                   HelpView {

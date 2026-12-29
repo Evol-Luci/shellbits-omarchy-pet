@@ -64,17 +64,21 @@ export function proveKey(challenge, key) {
 }
 /** POST to the daemon from another ShellBits program. False when it isn't running or isn't ours. */
 export async function postToDaemon(port, apiPath, body, timeoutMs = 1000) {
+    return (await askDaemon(port, apiPath, body, timeoutMs))?.ok ?? false;
+}
+/** Like postToDaemon, with the answer. Null when there is no daemon of ours to ask. */
+export async function askDaemon(port, apiPath, body, timeoutMs = 1000) {
     const key = readApiKey();
     if (!key || !/^\d{1,5}$/.test(String(port)) || Number(port) < 1 || Number(port) > 65535)
-        return false;
+        return null;
     const challenge = randomBytes(16).toString('hex');
     const deadline = AbortSignal.timeout(timeoutMs);
     const hello = await ask({ port, path: `/healthz?challenge=${challenge}`, signal: deadline });
     const { proof } = JSON.parse(hello.text);
     if (!isApiKey(proof, proveKey(challenge, key)))
-        return false;
+        return null;
     const headers = { 'Content-Type': 'application/json', [API_KEY_HEADER]: key };
-    return (await ask({ port, path: apiPath, method: 'POST', headers, signal: deadline }, JSON.stringify(body))).ok;
+    return ask({ port, path: apiPath, method: 'POST', headers, signal: deadline }, JSON.stringify(body));
 }
 /** Node's own http with its own agent: unlike fetch it never goes through a proxy, which would see the key. */
 function ask(options, body = '') {

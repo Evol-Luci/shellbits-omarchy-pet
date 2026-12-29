@@ -4,8 +4,8 @@ import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
-// Everything that can be set, in one place: you, the AI, senses, the desktop
-// pet, alerts and backups.
+// Everything that can be set, in one place: you, your phone, the AI, senses, the
+// desktop pet, alerts and backups.
 Column {
   id: root
 
@@ -30,6 +30,7 @@ Column {
 
   signal closeRequested()
   signal thanksRequested()
+  signal phoneRequested()
   signal releaseInputFocus()
 
   spacing: Style.space(8)
@@ -161,6 +162,25 @@ Column {
           enabled: nameInput.text.trim() !== ""
           opacity: enabled ? 1.0 : 0.45
           onClicked: root.saveName()
+        }
+      }
+
+      Section { title: root.tr("settings.phone") }
+
+      Row {
+        width: parent.width
+        spacing: Style.space(6)
+
+        Note {
+          anchors.verticalCenter: parent.verticalCenter
+          width: parent.width - phoneBtn.implicitWidth - parent.spacing
+          text: root.tr("settings.phoneNote")
+        }
+        Small {
+          id: phoneBtn
+          anchors.verticalCenter: parent.verticalCenter
+          text: root.tr("settings.phoneConnect")
+          onClicked: root.phoneRequested()
         }
       }
 

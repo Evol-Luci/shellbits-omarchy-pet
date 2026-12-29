@@ -1,3 +1,4 @@
+import { givePoints } from '../../points.js';
 import { getGlobalConfig, saveTogether } from '../../../utils/config.js';
 import { addPositiveInteraction, checkFriendshipMilestones } from '../../../utils/friendship.js';
 import { saveMemory } from '../../../utils/important-memories.js';
@@ -153,8 +154,7 @@ function settleDaily(run, date, score, record, cfg, result) {
     if (!out || date <= (record.dailyPaid ?? ''))
         return;
     record.dailyPaid = date;
-    cfg.globalPoints = (cfg.globalPoints || 0) + DAILY_BONUS;
-    cfg.lifetimePoints = (cfg.lifetimePoints || 0) + DAILY_BONUS;
+    givePoints(cfg, DAILY_BONUS, `sector-daily:${date}`);
     result.milestones.push(`First daily run of the day: +${DAILY_BONUS} pts.`);
 }
 /** The small files next to the save. Losing one costs a memory, never a reward. */

@@ -16,6 +16,7 @@ import { currentModel, listModels } from '../ai/ollamaClient.js';
 import { MAX_CHAT_CHARS } from '../utils/pet-context.js';
 import { MAX_FACTS, addFact, factFromMessage, forgetChats, removeFact } from '../utils/chat-log.js';
 import { HATS } from '../buddy/types.js';
+import { invite, readTailnet, serveCommand } from './tailnet.js';
 import { BOOLEAN_PREFS, buildStateSnapshot, enqueueMilestone, getPendingEgg, loadPrefs, prefsReachable, savePrefs, setReaction, EGG_TYPES, VALID_OVERLAY_CORNERS, VALID_OVERLAY_LAYERS, } from './state.js';
 const MAX_BODY_BYTES = 16384;
 const ALLOWED_BUY_EGG_TYPES = [
@@ -102,7 +103,7 @@ function readJsonBody(req, res) {
 function isEggType(value) {
     return EGG_TYPES.includes(value);
 }
-export function createApiHandler(runtime, sseHub) {
+export function createApiHandler(runtime, sseHub, phone) {
     const fireCommentAsync = (action, rewards, statCtx) => {
         commentOnAction(action, rewards, statCtx)
             .then((reply) => {
@@ -187,6 +188,9 @@ export function createApiHandler(runtime, sseHub) {
             '/api/save/restore',
             '/api/away/dismiss',
             '/api/alerts/seen',
+            '/api/phone/pair',
+            '/api/phone/list',
+            '/api/phone/remove',
         ]);
         if (!postRoutes.has(pathname)) {
             sendJson(res, 404, { ok: false, error: 'Not Found' });
@@ -616,6 +620,7 @@ export function createApiHandler(runtime, sseHub) {
                     const cfg = getGlobalConfig();
                     const hasAnyCompanion = (cfg.companions?.length ?? 0) > 0;
                     let eggToHatch;
+                    let eggId;
                     if (!hasAnyCompanion) {
                         // Only the free starter Mystery Egg is allowed without a prior paid purchase
                         const reqType = body.type ?? 'mystery';
@@ -628,6 +633,7 @@ export function createApiHandler(runtime, sseHub) {
                     else if (getPendingEgg(cfg)) {
                         // Consume strictly the paid pending egg (ignore any forged body.type)
                         eggToHatch = getPendingEgg(cfg);
+                        eggId = cfg.pendingEggs[0].id;
                         // Saved together with the new pet by hatchNewCompanion
                         cfg.pendingEggs = cfg.pendingEggs.slice(1);
                     }
@@ -635,7 +641,7 @@ export function createApiHandler(runtime, sseHub) {
                         sendJson(res, 403, { ok: false, msg: 'Purchase an egg in the Shop first!', state: buildStateSnapshot(runtime) });
                         return;
                     }
-                    const { companion: hatched, milestoneMsg } = hatchNewCompanion(eggToHatch);
+                    const { companion: hatched, milestoneMsg } = hatchNewCompanion(eggToHatch, eggId);
                     if (milestoneMsg)
                         enqueueMilestone(runtime, sseHub, milestoneMsg);
                     const msg = `Hatched ${hatched.name} (${hatched.rarity} ${hatched.species})!`;
@@ -841,6 +847,28 @@ export function createApiHandler(runtime, sseHub) {
                         ollamaModel: currentModel(),
                         state: snapshot,
                     });
+                    return;
+                }
+                case '/api/phone/pair': {
+                    // Opens the phone port and gives a code that works once
+                    const pairing = await phone?.startPairing();
+                    if (!pairing) {
+                        sendJson(res, 503, { ok: false, msg: 'The phone port could not be opened. Another program may be using it.' });
+                        return;
+                    }
+                    const tailnet = await readTailnet(pairing.port);
+                    sendJson(res, 200, { ok: true, ...pairing, tailnet, command: serveCommand(pairing.port), ...invite(tailnet.name, pairing.code), phones: phone?.list() ?? [] });
+                    return;
+                }
+                case '/api/phone/list': {
+                    const port = phone?.port() ?? null;
+                    const tailnet = await readTailnet(port);
+                    sendJson(res, 200, { ok: true, port, tailnet, waiting: phone?.waiting() ?? false, phones: phone?.list() ?? [] });
+                    return;
+                }
+                case '/api/phone/remove': {
+                    const removed = typeof body.id === 'string' && Boolean(phone?.remove(body.id));
+                    sendJson(res, removed ? 200 : 404, { ok: removed, phones: phone?.list() ?? [] });
                     return;
                 }
                 case '/api/reaction/clear': {
