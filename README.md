@@ -34,6 +34,22 @@ To let your pets talk, install Ollama and get the model (optional):
 ollama pull llama3.2:3b
 ```
 
+## Nightly
+
+Want the newest changes early? The `nightly` branch gets new work first, so it can have rough edges. The marketplace has not reviewed it. The `main` branch only changes with a release, and it is what the marketplace lists.
+
+Install ShellBits as shown above, then switch:
+
+```bash
+cd ~/.config/omarchy/plugins/io.github.evol-luci.shellbits
+git fetch origin && git switch nightly
+omarchy restart shell
+```
+
+To get newer nightly builds, run `git pull` in that folder, then `omarchy restart shell`. `omarchy plugin update` only follows `main`, so it does not update nightly.
+
+To go back, run `git switch main` in that folder, then `omarchy restart shell`.
+
 ## First steps
 
 1. Click the new icon in your bar. Your first egg is waiting.

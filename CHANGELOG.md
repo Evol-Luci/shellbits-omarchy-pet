@@ -1,5 +1,9 @@
 # Changelog
 
+## Nightly (next version)
+
+- Sigil Cracker shows its hints as two numbers, right slot and wrong slot, so they no longer look like marks for each symbol
+
 ## 1.0.3
 
 - Other programs on your computer can no longer slow down the panel by flooding the health check with odd requests

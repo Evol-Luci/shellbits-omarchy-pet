@@ -8,10 +8,13 @@ const SYMBOLS = ['●', '◆', '▲', '★', '✿', '♥'];
 const COLORS_FOR = ['red', 'yellow', 'cyan', 'magenta', 'green', 'white'];
 const CODE_LEN = 4;
 const MAX_ATTEMPTS = 8;
+/** Columns between the left edge of a guess and its hint counts. */
+const HINT_GAP = ' '.repeat(13);
 function randomCode() {
     return Array.from({ length: CODE_LEN }, () => Math.floor(Math.random() * SYMBOLS.length));
 }
-function scorePegs(guess, code) {
+/** How many symbols sit in the right slot, and how many others are in the code but in another slot. */
+export function scorePegs(guess, code) {
     let blacks = 0;
     const remainG = [...guess];
     const remainC = [...code];
@@ -142,14 +145,21 @@ export function SigilCrackerGame({ onEnd, onMilestone }) {
                 React.createElement(Box, { flexDirection: "column", alignItems: "center", width: 36 },
                     React.createElement(Box, { flexDirection: "column", borderStyle: "round", borderColor: s.phase === 'won' ? 'green' : s.phase === 'lost' ? 'red' : 'magenta', paddingX: 2, width: 36, flexShrink: 0 },
                         React.createElement(Text, { bold: true, color: "magenta" }, "\uD83C\uDFAF SIGIL CRACKER"),
-                        s.rows.map((row, i) => (React.createElement(Box, { key: i, flexDirection: "row", marginTop: 1 },
+                        s.rows.length > 0 && (React.createElement(Box, { flexDirection: "column", marginTop: 1 },
+                            React.createElement(Text, { dimColor: true },
+                                HINT_GAP,
+                                "RIGHT  WRONG"),
+                            React.createElement(Text, { dimColor: true },
+                                'GUESS'.padEnd(HINT_GAP.length),
+                                "SLOT   SLOT"))),
+                        s.rows.map((row, i) => (React.createElement(Box, { key: i, flexDirection: "row", marginTop: i === 0 ? 0 : 1 },
                             row.guess.map((sym, j) => (React.createElement(Text, { key: j, color: COLORS_FOR[sym], bold: true },
                                 SYMBOLS[sym],
                                 " "))),
-                            React.createElement(Text, { dimColor: true }, "  "),
-                            React.createElement(Text, { color: "green" }, '● '.repeat(row.blacks)),
-                            React.createElement(Text, { color: "white" }, '○ '.repeat(row.whites)),
-                            React.createElement(Text, { color: "gray" }, '· '.repeat(Math.max(0, CODE_LEN - row.blacks - row.whites)))))),
+                            React.createElement(Text, null, ' '.repeat(HINT_GAP.length - CODE_LEN * 2 + 2)),
+                            React.createElement(Text, { color: row.blacks > 0 ? 'green' : 'gray', bold: row.blacks > 0 }, row.blacks),
+                            React.createElement(Text, null, '      '),
+                            React.createElement(Text, { color: row.whites > 0 ? 'white' : 'gray', bold: row.whites > 0 }, row.whites)))),
                         s.phase === 'playing' && s.rows.length < MAX_ATTEMPTS && (React.createElement(Box, { flexDirection: "row", marginTop: 1 },
                             s.current.map((sym, j) => (React.createElement(Box, { key: j, borderStyle: j === s.cursorSlot ? 'round' : 'single', borderColor: j === s.cursorSlot ? 'white' : 'gray', paddingX: 0 },
                                 React.createElement(Text, { color: COLORS_FOR[sym], bold: true }, SYMBOLS[sym])))),
@@ -185,15 +195,14 @@ export function SigilCrackerGame({ onEnd, onMilestone }) {
                         React.createElement(Box, { marginTop: 1, flexDirection: "column" },
                             React.createElement(Text, { bold: true, dimColor: true }, "HOW TO PLAY"),
                             React.createElement(Text, { dimColor: true }, "Crack the 4-symbol code in 8 attempts."),
+                            React.createElement(Text, { dimColor: true }, "Symbols can repeat."),
                             React.createElement(Text, null,
-                                React.createElement(Text, { color: "green" }, "\u25CF"),
-                                React.createElement(Text, { dimColor: true }, " = right symbol, right slot.")),
+                                React.createElement(Text, { color: "green" }, "RIGHT SLOT"),
+                                React.createElement(Text, { dimColor: true }, ": how many symbols are exactly where they belong.")),
                             React.createElement(Text, null,
-                                React.createElement(Text, { color: "white" }, "\u25CB"),
-                                React.createElement(Text, { dimColor: true }, " = right symbol, wrong slot.")),
-                            React.createElement(Text, null,
-                                React.createElement(Text, { color: "gray" }, "\u00B7"),
-                                React.createElement(Text, { dimColor: true }, " = no match."))),
+                                React.createElement(Text, { color: "white" }, "WRONG SLOT"),
+                                React.createElement(Text, { dimColor: true }, ": how many more belong in another slot.")),
+                            React.createElement(Text, { dimColor: true }, "You see how many, never which ones.")),
                         React.createElement(Box, { marginTop: 1, flexDirection: "column" },
                             React.createElement(Text, { bold: true, dimColor: true }, "SYMBOLS"),
                             React.createElement(Box, { flexDirection: "row" }, SYMBOLS.map((sym, i) => (React.createElement(Text, { key: i, color: COLORS_FOR[i] }, `${i + 1}:${sym} `))))))))),
