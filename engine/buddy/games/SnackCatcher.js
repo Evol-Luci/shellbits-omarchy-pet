@@ -7,12 +7,12 @@ import { useGameRoom, usePauseWhenHidden } from '../components/ArcadeViewport.js
 import { PetPanel } from '../components/PetPanel.js';
 import { renderFace } from '../sprites.js';
 import { getCompanion } from '../roster.js';
+import { MAX_SPEED_CPS, PADDLE_WIDTH, fall, newSnackRun } from './snackDrop.js';
 const TICK_MS = 16; // 60 Hz physics loop
 // Smooth movement speeds (columns per second)
 const TAP_GRACE_MS = 42;
 const ACCEL_TIME_MS = 160;
 const BASE_SPEED_CPS = 24;
-const MAX_SPEED_CPS = 44;
 const SLOW_SPEED_CPS = 14;
 /** Field size that fits the window: 40x12 in a small one, up to 56x18. */
 export function snackField(room) {
@@ -37,17 +37,13 @@ export function SnackCatcher({ onEnd, onCancel, onMilestone }) {
     const companion = getCompanion();
     const rawFace = companion ? renderFace(companion) : '(◉_◉)';
     // Create a paddle that is nicely padded and a fixed width
-    const PADDLE_WIDTH = 9;
     const paddleStrRaw = ` ${rawFace} `;
     const PADDLE_STR = paddleStrRaw.padEnd(PADDLE_WIDTH, ' ').substring(0, PADDLE_WIDTH);
     const gameState = useRef({
-        buddyX: Math.floor((FIELD_WIDTH - PADDLE_WIDTH) / 2),
-        snack: { x: Math.floor(Math.random() * (FIELD_WIDTH - 2)), y: 0 },
-        score: 0,
+        ...newSnackRun(FIELD_WIDTH),
         gameOver: false,
         paused: false,
         newHighScore: false,
-        snackAccumMs: 0,
         holdMs: 0,
         lastAxis: 0,
     });
@@ -148,32 +144,19 @@ export function SnackCatcher({ onEnd, onCancel, onMilestone }) {
                     s.holdMs = 0;
                     s.lastAxis = 0;
                 }
-                // Snack falling cadence: ramps smoothly from 400ms/row down to 128ms/row
-                const snackStepMs = Math.max(128, (25 - Math.floor(s.score / 3)) * 16);
-                s.snackAccumMs += dtMs;
-                if (s.snackAccumMs >= snackStepMs) {
-                    s.snackAccumMs -= snackStepMs;
-                    s.snack.y += 1;
-                    if (s.snack.y >= FIELD_HEIGHT - 1) {
-                        const snackCenter = s.snack.x + 1; // 🍎 is 2 chars wide, center is x+1
-                        const paddleStart = Math.round(s.buddyX);
-                        const paddleEnd = paddleStart + PADDLE_WIDTH;
-                        if (snackCenter >= paddleStart && snackCenter <= paddleEnd + 1) {
-                            s.score += 1;
-                            s.snack = { x: Math.floor(Math.random() * (FIELD_WIDTH - 2)), y: 0 };
-                            const hsResult = updateHighScore('snack', s.score);
-                            if (hsResult.isNewHighScore)
-                                s.newHighScore = true;
-                            if (hsResult.milestoneMsg)
-                                onMilestoneRef.current?.(hsResult.milestoneMsg);
-                        }
-                        else {
-                            s.gameOver = true;
-                            renderIfDirty();
-                            onEndRef.current(s.score >= 5, s.newHighScore, undefined, s.score);
-                            return;
-                        }
-                    }
+                const result = fall(s, dtMs, FIELD_WIDTH, FIELD_HEIGHT);
+                if (result === 'caught') {
+                    const hsResult = updateHighScore('snack', s.score);
+                    if (hsResult.isNewHighScore)
+                        s.newHighScore = true;
+                    if (hsResult.milestoneMsg)
+                        onMilestoneRef.current?.(hsResult.milestoneMsg);
+                }
+                else if (result === 'missed') {
+                    s.gameOver = true;
+                    renderIfDirty();
+                    onEndRef.current(s.score >= 5, s.newHighScore, undefined, s.score);
+                    return;
                 }
                 renderIfDirty();
             }

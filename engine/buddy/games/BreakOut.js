@@ -7,12 +7,9 @@ import { renderNarrowFace } from '../sprites.js';
 import { GachonBox } from '../components/GachonBox.js';
 import { usePauseWhenHidden } from '../components/ArcadeViewport.js';
 import { PetPanel } from '../components/PetPanel.js';
-const FIELD_WIDTH = 34;
-const FIELD_HEIGHT = 16;
-const PADDLE_WIDTH = 5;
+import { FIELD_HEIGHT, FIELD_WIDTH, PADDLE_SPEED_NORMAL, PADDLE_WIDTH, fly, holdBall, launchBall, newBashRun } from './petBash.js';
 const TICK_MS = 16; // 60 Hz paddle & input loop
-// Paddle speed in columns per second
-const PADDLE_SPEED_NORMAL = 30;
+// Paddle speed in columns per second, with Shift
 const PADDLE_SPEED_SLOW = 13;
 // Matches ~1 cell interval at normal speed so quick taps step exactly 1 column
 // while holds transition seamlessly into continuous 60Hz glide with zero stutter.
@@ -26,22 +23,12 @@ export function BreakOut({ onEnd, onMilestone }) {
     onEndRef.current = onEnd;
     const onMilestoneRef = useRef(onMilestone);
     onMilestoneRef.current = onMilestone;
+    const startRef = useRef(null);
+    startRef.current ??= newBashRun();
     const gameState = useRef({
-        ballX: 16,
-        ballY: FIELD_HEIGHT - 2,
-        dx: 0.75,
-        dy: -1,
-        paddleX: 14,
-        blocks: [],
-        fallingTreats: [],
-        lives: 3,
-        score: 0,
-        level: 1,
-        gameOver: false,
+        ...startRef.current,
         paused: false,
-        waiting: true, // ball sits on paddle until player presses Space/Enter/Up
         newHighScore: false,
-        ballAccumMs: 0,
         lastLaunchDir: 1,
         holdMs: 0,
         lastAxis: 0,
@@ -62,25 +49,6 @@ export function BreakOut({ onEnd, onMilestone }) {
             setRenderTrigger(t => t + 1);
         }
     };
-    const initBlocks = useRef((level) => {
-        const s = gameState.current;
-        s.blocks = [];
-        const rows = Math.min(8, 2 + level);
-        for (let y = 1; y <= rows; y++) {
-            for (let x = 2; x < FIELD_WIDTH - 2; x += 4) {
-                if (Math.random() < 0.8)
-                    s.blocks.push({ x, y, broken: false });
-            }
-        }
-        // Guarantee at least one block exists even on unlucky RNG rolls
-        if (s.blocks.length === 0) {
-            s.blocks.push({ x: Math.floor(FIELD_WIDTH / 2) - 1, y: 2, broken: false });
-        }
-        s.ballX = s.paddleX + Math.floor(PADDLE_WIDTH / 2);
-        s.ballY = FIELD_HEIGHT - 2;
-        s.ballAccumMs = 0;
-        s.waiting = true;
-    });
     const heldKeysRef = useHeldKeys({
         onPress: (input, key) => {
             const s = gameState.current;
@@ -109,7 +77,7 @@ export function BreakOut({ onEnd, onMilestone }) {
                 s.holdMs = 0;
                 s.lastAxis = -1;
                 if (s.waiting)
-                    s.ballX = Math.round(s.paddleX) + Math.floor(PADDLE_WIDTH / 2);
+                    holdBall(s);
                 renderIfDirty();
             }
             else if (key.keyId === 'right' || key.keyId === 'd') {
@@ -118,7 +86,7 @@ export function BreakOut({ onEnd, onMilestone }) {
                 s.holdMs = 0;
                 s.lastAxis = 1;
                 if (s.waiting)
-                    s.ballX = Math.round(s.paddleX) + Math.floor(PADDLE_WIDTH / 2);
+                    holdBall(s);
                 renderIfDirty();
             }
             // Launch ball with Space, Enter, Up, or W
@@ -126,117 +94,15 @@ export function BreakOut({ onEnd, onMilestone }) {
                 (input === ' ' || key.return || key.upArrow || key.keyId === 'w')) {
                 const axis = heldKeysRef.current.getAxis(LEFT_KEYS, RIGHT_KEYS);
                 const launchDir = axis !== 0 ? axis : s.lastLaunchDir;
-                s.waiting = false;
-                s.dx = launchDir * 0.75;
-                s.dy = -1;
-                s.ballAccumMs = 0;
+                launchBall(s, launchDir);
                 renderIfDirty();
             }
         },
     });
     useEffect(() => {
-        initBlocks.current(1);
         renderIfDirty();
         let timer;
         let lastNow = Date.now();
-        const stepBall = () => {
-            const s = gameState.current;
-            const paddleLeft = Math.round(s.paddleX);
-            let nextX = s.ballX + s.dx;
-            let nextY = s.ballY + s.dy;
-            // Side walls
-            if (nextX <= 0) {
-                s.dx = Math.abs(s.dx);
-                nextX = 0;
-            }
-            else if (nextX >= FIELD_WIDTH - 1) {
-                s.dx = -Math.abs(s.dx);
-                nextX = FIELD_WIDTH - 1;
-            }
-            // Ceiling
-            if (nextY <= 0) {
-                s.dy = Math.abs(s.dy);
-                nextY = 0;
-            }
-            // Paddle row
-            if (nextY >= FIELD_HEIGHT - 1) {
-                const hitCol = Math.round(nextX);
-                if (hitCol >= paddleLeft - 1 && hitCol <= paddleLeft + PADDLE_WIDTH) {
-                    // 5-zone directional bounce for genuine aiming control
-                    const rel = (nextX - (paddleLeft + (PADDLE_WIDTH - 1) / 2)) / (PADDLE_WIDTH / 2);
-                    s.dy = -1;
-                    if (rel <= -0.65)
-                        s.dx = -1.15;
-                    else if (rel <= -0.2)
-                        s.dx = -0.75;
-                    else if (rel >= 0.65)
-                        s.dx = 1.15;
-                    else if (rel >= 0.2)
-                        s.dx = 0.75;
-                    else
-                        s.dx = (s.dx >= 0 ? 1 : -1) * 0.55;
-                    nextY = FIELD_HEIGHT - 2;
-                }
-                else {
-                    // Missed — lose a life, enter waiting state
-                    s.lives -= 1;
-                    if (s.lives <= 0) {
-                        s.gameOver = true;
-                        renderIfDirty();
-                        endTimerRef.current = setTimeout(() => onEndRef.current(s.score >= 100, s.newHighScore, undefined, s.score), 1500);
-                        return;
-                    }
-                    s.waiting = true;
-                    s.ballX = paddleLeft + Math.floor(PADDLE_WIDTH / 2);
-                    s.ballY = FIELD_HEIGHT - 2;
-                    s.ballAccumMs = 0;
-                    return;
-                }
-            }
-            // Block collision
-            const roundedX = Math.round(nextX);
-            const roundedY = Math.round(nextY);
-            const hitIdx = s.blocks.findIndex(b => !b.broken && roundedX >= b.x && roundedX <= b.x + 1 && Math.abs(b.y - roundedY) <= 0.5);
-            if (hitIdx !== -1) {
-                const hitBlock = s.blocks[hitIdx];
-                hitBlock.broken = true;
-                // Reflect horizontally if hitting the side of a block, vertically otherwise
-                if (Math.round(s.ballY) === hitBlock.y) {
-                    s.dx *= -1;
-                }
-                else {
-                    s.dy *= -1;
-                }
-                s.score += 10;
-                const hsBlock = updateHighScore('breakout', s.score);
-                if (hsBlock.isNewHighScore)
-                    s.newHighScore = true;
-                if (hsBlock.milestoneMsg)
-                    onMilestoneRef.current?.(hsBlock.milestoneMsg);
-                if (Math.random() < 0.3) {
-                    s.fallingTreats.push({ x: hitBlock.x, y: hitBlock.y });
-                }
-            }
-            s.ballX = nextX;
-            s.ballY = nextY;
-            // Falling treats
-            s.fallingTreats.forEach(t => { t.y += 0.5; });
-            const caught = s.fallingTreats.filter(t => t.y >= FIELD_HEIGHT - 1 && Math.round(t.x) >= paddleLeft && Math.round(t.x) <= paddleLeft + PADDLE_WIDTH);
-            if (caught.length > 0) {
-                s.score += caught.length * 25;
-                const hsTreat = updateHighScore('breakout', s.score);
-                if (hsTreat.isNewHighScore)
-                    s.newHighScore = true;
-                if (hsTreat.milestoneMsg)
-                    onMilestoneRef.current?.(hsTreat.milestoneMsg);
-            }
-            s.fallingTreats = s.fallingTreats.filter(t => t.y < FIELD_HEIGHT && !(t.y >= FIELD_HEIGHT - 1 && Math.round(t.x) >= paddleLeft && Math.round(t.x) <= paddleLeft + PADDLE_WIDTH));
-            // Level clear
-            if (s.blocks.every(b => b.broken)) {
-                s.level += 1;
-                initBlocks.current(s.level);
-            }
-        };
         const tick = () => {
             const s = gameState.current;
             if (s.gameOver)
@@ -265,17 +131,19 @@ export function BreakOut({ onEnd, onMilestone }) {
                     s.holdMs = 0;
                     s.lastAxis = 0;
                 }
-                if (s.waiting) {
-                    s.ballX = Math.round(s.paddleX) + Math.floor(PADDLE_WIDTH / 2);
-                    s.ballY = FIELD_HEIGHT - 2;
+                const before = s.score;
+                fly(s, dtMs);
+                if (s.score > before) {
+                    const hs = updateHighScore('breakout', s.score);
+                    if (hs.isNewHighScore)
+                        s.newHighScore = true;
+                    if (hs.milestoneMsg)
+                        onMilestoneRef.current?.(hs.milestoneMsg);
                 }
-                else {
-                    const ballIntervalMs = Math.max(52, 105 - (s.level - 1) * 8);
-                    s.ballAccumMs += dtMs;
-                    while (s.ballAccumMs >= ballIntervalMs && !s.gameOver && !s.waiting) {
-                        s.ballAccumMs -= ballIntervalMs;
-                        stepBall();
-                    }
+                if (s.gameOver) {
+                    renderIfDirty();
+                    endTimerRef.current = setTimeout(() => onEndRef.current(s.score >= 100, s.newHighScore, undefined, s.score), 1500);
+                    return;
                 }
                 renderIfDirty();
             }
