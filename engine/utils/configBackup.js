@@ -1,7 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import { getDataDir } from './paths.js';
-import { writeFileAtomic } from './atomicWrite.js';
+import { PRIVATE_FILE, writeFileAtomic } from './atomicWrite.js';
+import { isPlainObject } from './configMerge.js';
+import { readTextFile } from './readTextFile.js';
 /**
  * Rolling copies of buddy-config.json in <data dir>/backups.
  * At most one per hour; the newest 12 are kept, plus one per day for 14 days.
@@ -36,13 +38,23 @@ export function listBackups() {
     }
     return out.sort((a, b) => b.time - a.time);
 }
+/** A save or backup as an object. Throws a SyntaxError when it is damaged. */
+export function parseSave(text) {
+    const parsed = JSON.parse(text);
+    if (!isPlainObject(parsed))
+        throw new SyntaxError('save is not a JSON object');
+    for (const list of ['companions', 'meadowPets', 'friendships']) {
+        if (parsed[list] && !(Array.isArray(parsed[list]) && parsed[list].every(isPlainObject)))
+            throw new SyntaxError(`save has a damaged ${list} list`);
+    }
+    return parsed;
+}
 /** Parsed backup, or null when the id is unknown or the file is damaged. */
 export function readBackup(id) {
     if (!BACKUP_RE.test(id))
         return null;
     try {
-        const data = JSON.parse(fs.readFileSync(path.join(backupDir(), id), 'utf8'));
-        return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
+        return parseSave(readTextFile(path.join(backupDir(), id)));
     }
     catch {
         return null;
@@ -92,7 +104,8 @@ function pruneBackups() {
 export function setAsideCorruptSave(file, now = Date.now()) {
     const dir = path.dirname(file);
     const name = `buddy-config.corrupt-${stamp(now)}.json`;
-    fs.copyFileSync(file, path.join(dir, name));
+    fs.copyFileSync(file, path.join(dir, name), fs.constants.COPYFILE_EXCL);
+    fs.chmodSync(path.join(dir, name), PRIVATE_FILE);
     const old = fs.readdirSync(dir).filter((n) => n.startsWith('buddy-config.corrupt-')).sort();
     for (const n of old.slice(0, -KEEP_CORRUPT))
         fs.rmSync(path.join(dir, n), { force: true });

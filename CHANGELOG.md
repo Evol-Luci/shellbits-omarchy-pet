@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.2
+
+Security and privacy, after the marketplace review.
+
+- The background program answers only ShellBits' own parts, which show it a private key
+- Saves and chats are readable only by you, including the ones from 1.0.1
+- Saving can no longer be led astray by a planted link
+- Replies from Ollama and the weather service have a size limit
+- Damaged chat files and a port that is already in use no longer cause trouble
+- The bundled packages come with their origin, checksums and a way to rebuild them
+
 ## 1.0.1
 
 First public release for Omarchy.

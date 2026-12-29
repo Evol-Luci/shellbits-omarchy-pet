@@ -1,10 +1,8 @@
-import fs from 'fs';
 import { JOY_EYE, moodEye, petMood } from '../buddy/mood.js';
 import { MEMORY_UNLOCK, SECTOR_CRAWL_UNLOCK, SOLITAIRE_UNLOCK, isUnlocked, unlockHintWithProgress } from '../buddy/gameUnlocks.js';
 import { describeRunRule } from '../buddy/runRewards.js';
 import path from 'path';
 import { getDataDir } from '../utils/paths.js';
-import { writeFileAtomic } from '../utils/atomicWrite.js';
 import { getGlobalConfig, getSaveError, saveGlobalConfig } from '../utils/config.js';
 import { getSeasonalEvent, getBuddyBirthdayEvent } from '../utils/events.js';
 import { FRIENDSHIP_LABELS, friendshipProgress } from '../utils/friendship.js';
@@ -12,6 +10,8 @@ import { buildChatLog, getFacts } from '../utils/chat-log.js';
 import { currentModel } from '../ai/ollamaClient.js';
 import { getMemories } from '../utils/important-memories.js';
 import { getPetContext } from '../utils/pet-context.js';
+import { isPlainObject } from '../utils/configMerge.js';
+import { isBlocked, readStore, writeStore } from '../utils/jsonStore.js';
 import { getCompanion, getAllCompanions, getActiveCompanionIndex } from '../buddy/roster.js';
 import { renderSprite, renderFace, getHatPreview } from '../buddy/sprites.js';
 import { collectedPets } from '../buddy/meadow.js';
@@ -323,13 +323,8 @@ function prefsFilePath() {
     return path.join(getDataDir(), 'omarchy-plugin-prefs.json');
 }
 export function loadPrefs() {
-    let parsed = {};
-    try {
-        parsed = JSON.parse(fs.readFileSync(prefsFilePath(), 'utf8')) ?? {};
-    }
-    catch {
-        // No preferences yet, or unreadable: start from the defaults
-    }
+    const stored = readStore(prefsFilePath(), 65_536);
+    const parsed = isPlainObject(stored) ? stored : {};
     // The weather lookup sends a location to the internet, so new players switch
     // it on themselves. Anyone who already has pets keeps what they had.
     const hasPets = (getGlobalConfig().companions?.length ?? 0) > 0;
@@ -350,8 +345,10 @@ export function loadPrefs() {
         savePrefs(prefs);
     return prefs;
 }
+/** Whether the settings file could be read. While it cannot, changes would be lost. */
+export const prefsReachable = () => !isBlocked(prefsFilePath());
 export function savePrefs(prefs) {
-    writeFileAtomic(prefsFilePath(), JSON.stringify(prefs, null, 2));
+    return writeStore(prefsFilePath(), prefs, 2);
 }
 export function getBondTitle(bondLevel) {
     if (bondLevel >= 20)
@@ -730,7 +727,7 @@ export function buildStateSnapshot(runtime) {
     const keepsakes = companion?.id ? buildKeepsakes(companion.id) : [];
     const chatLog = companion?.id ? buildChatLog(getPetContext(companion.id)) : [];
     return {
-        version: '1.0.0',
+        version: '1.0.2',
         timestamp: Date.now(),
         hasCompanion,
         pendingHatchType: getPendingEgg(config) ?? null,
@@ -822,12 +819,14 @@ function buildKeepsakes(companionId) {
         id: m.id,
         type: m.type,
         title: m.title,
-        summary: m.summary,
+        summary: m.summary.slice(0, 1500),
         timestamp: m.timestamp,
         reflected: Boolean(m.reflectedAt),
         log: (m.fullLog ?? []).slice(-8).map((l) => l.slice(0, 160)),
     }));
 }
+/** How much may wait for a client that stopped reading. */
+const MAX_UNREAD_BYTES = 4 * 1024 * 1024;
 export class SseHub {
     maxClients = 16;
     clients = new Set();
@@ -874,7 +873,12 @@ export class SseHub {
         const frame = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
         for (const client of [...this.clients]) {
             try {
-                if (!client.writableEnded && !client.destroyed) {
+                if (client.writableLength > MAX_UNREAD_BYTES) {
+                    // Nobody is reading; the panel connects again by itself
+                    client.destroy();
+                    this.clients.delete(client);
+                }
+                else if (!client.writableEnded && !client.destroyed) {
                     client.write(frame);
                 }
                 else {
@@ -889,7 +893,15 @@ export class SseHub {
     broadcastState() {
         if (this.clients.size === 0)
             return;
-        this.broadcastEvent('state', this.getSnapshot());
+        let snapshot;
+        try {
+            snapshot = this.getSnapshot();
+        }
+        catch (err) {
+            console.error('[Daemon] Could not describe the state:', err);
+            return;
+        }
+        this.broadcastEvent('state', snapshot);
     }
     closeAll() {
         if (this.keepaliveTimer) {

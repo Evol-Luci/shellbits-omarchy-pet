@@ -9,6 +9,8 @@ import { enableEnhancedKeyboard, disableEnhancedKeyboard } from '../utils/keyboa
 import { nextMedal } from '../buddy/games/medals.js';
 import { RUN_RULES, runPayout } from '../buddy/runRewards.js';
 import { formatSolveTime } from '../utils/formatTime.js';
+import { postToDaemon } from '../utils/apiKey.js';
+import { protectDataDir } from '../utils/privateData.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -61,12 +63,7 @@ function parseGameArg(argv) {
 async function notifyDaemonExit() {
     const port = process.env.SHELLBITS_PORT || '40440';
     try {
-        await fetch(`http://127.0.0.1:${port}/api/arcade/notify-exit`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: '{}',
-            signal: AbortSignal.timeout(1000),
-        });
+        await postToDaemon(port, '/api/arcade/notify-exit', {});
     }
     catch {
         // Best-effort: daemon might not be running
@@ -97,6 +94,7 @@ async function main() {
         process.env.SHELLBITS_USE_USER_DATA = '1';
         process.env.BUDDY_DATA_DIR = path.join(os.homedir(), '.config', 'buddy-desktop-widget');
     }
+    protectDataDir();
     const [{ initConfig, getGlobalConfig }, { initRacingConfig, autoResolveRaces }, { setThemeConfigGetter }, { AppStateProvider, useAppState, useSetAppState }, { GameView }, { GAME_SCORE_KEYS, getGameMeta }, { GachonBox }, { playBuddy }, { getCompanion }, { getPetContext, savePetContext }, { awardSocialMilestones }, { ArcadeViewport, MIN_STAGE }, { PetPose }, { isUnlocked },] = await Promise.all([
         import('../utils/config.js'),
         import('../utils/racing.js'),
@@ -311,14 +309,12 @@ async function main() {
                         });
                     } }))));
     }
-    let exiting = false;
-    const cleanupAndExit = async () => {
-        if (exiting)
-            return;
-        exiting = true;
+    let exiting = null;
+    // Whoever comes second waits for the same goodbye
+    const cleanupAndExit = () => exiting ??= (async () => {
         disableEnhancedKeyboard();
         await notifyDaemonExit();
-    };
+    })();
     enableEnhancedKeyboard();
     const instance = render(React.createElement(AppStateProvider, { initialState: { activeGame: initialActiveGame, isPlaying: true } },
         React.createElement(ArcadeApp, null)), { exitOnCtrlC: true });

@@ -1,20 +1,14 @@
-import fs from 'fs';
 import path from 'path';
 import { getDataDir } from './paths.js';
-import { writeFileAtomic } from './atomicWrite.js';
+import { isPlainObject } from './configMerge.js';
+import { readStore, writeStore } from './jsonStore.js';
 function dataFile() { return path.join(getDataDir(), 'race-data.json'); }
 function read() {
-    try {
-        if (fs.existsSync(dataFile())) {
-            const parsed = JSON.parse(fs.readFileSync(dataFile(), 'utf-8'));
-            return { races: {}, ...parsed };
-        }
-    }
-    catch { }
-    return { races: {} };
+    const parsed = readStore(dataFile());
+    return { races: isPlainObject(parsed) && isPlainObject(parsed.races) ? parsed.races : {} };
 }
 function write(data) {
-    writeFileAtomic(dataFile(), JSON.stringify(data));
+    writeStore(dataFile(), data);
 }
 export function saveRacePlayback(raceId, playback) {
     const data = read();

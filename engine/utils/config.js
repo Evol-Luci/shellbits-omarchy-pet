@@ -1,8 +1,9 @@
 import { getDataDir } from './paths.js';
 import { writeFileAtomic } from './atomicWrite.js';
+import { readTextFile } from './readTextFile.js';
 import { withFileLock } from './fileLock.js';
-import { applyInPlace, clone, deepEqual, isPlainObject, mergeConfig } from './configMerge.js';
-import { listBackups, readBackup, setAsideCorruptSave, writeRollingBackup, } from './configBackup.js';
+import { applyInPlace, clone, deepEqual, mergeConfig } from './configMerge.js';
+import { listBackups, parseSave, readBackup, setAsideCorruptSave, writeRollingBackup, } from './configBackup.js';
 /**
  * buddy-config.json is shared by two processes: the daemon and the terminal
  * arcade. This module keeps them from overwriting each other:
@@ -69,12 +70,6 @@ function fileSig(file) {
     const st = nodeFs.statSync(file);
     return `${st.ino}:${st.size}:${st.mtimeMs}`;
 }
-function parseSave(text) {
-    const parsed = JSON.parse(text);
-    if (!isPlainObject(parsed))
-        throw new SyntaxError('save is not a JSON object');
-    return parsed;
-}
 /** First read of a save in this process, with recovery when it is damaged. */
 function loadFromDisk(file) {
     readBlocked = false;
@@ -84,7 +79,7 @@ function loadFromDisk(file) {
     let text;
     try {
         syncedSig = fileSig(file);
-        text = nodeFs.readFileSync(file, 'utf8');
+        text = readTextFile(file);
     }
     catch (err) {
         config = defaultConfig();
@@ -136,7 +131,7 @@ function pullFromDisk(trustSignature = true) {
         const sig = fileSig(file);
         if (trustSignature && sig === syncedSig)
             return 'same';
-        const disk = migrateConfig(parseSave(nodeFs.readFileSync(file, 'utf8')));
+        const disk = migrateConfig(parseSave(readTextFile(file)));
         syncedSig = sig;
         if (deepEqual(disk, base))
             return 'same';
@@ -146,7 +141,9 @@ function pullFromDisk(trustSignature = true) {
         return 'changed';
     }
     catch (err) {
-        return err?.code === 'ENOENT' ? 'missing' : 'unreadable';
+        if (err?.code === 'ENOENT')
+            return 'missing';
+        return err instanceof SyntaxError ? 'damaged' : 'unreadable';
     }
 }
 export function getGlobalConfig() {
@@ -354,7 +351,10 @@ export function saveGlobalConfig(newConfig) {
         withConfigLock(() => {
             // Two quick saves can share inode, size and mtime, so compare contents.
             const state = pullFromDisk(false);
-            if (state === 'unreadable') {
+            // It may be fine and only out of reach for now, so it is not replaced
+            if (state === 'unreadable')
+                throw Object.assign(new Error('The save file cannot be read'), { code: 'unreadable' });
+            if (state === 'damaged') {
                 // Damaged while we were running: our copy is good, keep theirs aside.
                 if (fileSig(file) !== setAsideSig)
                     setAsideCorruptSave(file);
@@ -384,11 +384,19 @@ export function restoreBackup(id) {
     const data = readBackup(id);
     if (!data)
         return false;
-    withConfigLock(() => {
-        pullFromDisk();
+    return withConfigLock(() => {
+        // Nothing changes, in memory either, while the present save is out of reach
+        if (readBlocked || pullFromDisk() === 'unreadable') {
+            saveError = 'The save file cannot be read, so no backup was restored.';
+            return false;
+        }
+        const before = clone(config);
         writeRollingBackup(base, true);
         applyInPlace(config, migrateConfig(data));
         saveGlobalConfig(config);
+        if (saveError === '')
+            return true;
+        applyInPlace(config, before);
+        return false;
     });
-    return saveError === '';
 }

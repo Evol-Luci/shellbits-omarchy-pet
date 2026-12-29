@@ -106,8 +106,8 @@ rm -r ~/.config/buddy-desktop-widget
 
 ## What it runs, stores and sends
 
-- **Runs:** a small Node.js program that keeps your pet alive in the background. It listens on `127.0.0.1:40440` only, turns away requests from websites, and stops with the shell. It needs no administrator rights. Apart from the icon in your bar, it changes no Omarchy settings.
-- **Stores:** your pets, scores, chats and settings in `~/.config/buddy-desktop-widget/`.
+- **Runs:** a small Node.js program that keeps your pet alive in the background. It listens on `127.0.0.1:40440` only, answers only callers that know its private key, turns away requests from websites, and stops with the shell. It needs no administrator rights. Apart from the icon in your bar, it changes no Omarchy settings.
+- **Stores:** your pets, scores, chats and settings in `~/.config/buddy-desktop-widget/`, readable only by you.
 - **Reads:** the song or video that is playing and the name of the app in use, so your pet can comment on them. It never uses or stores window titles. Both have a switch in Settings.
 - **Sends:** nothing, unless you turn on *Local weather*. That sends the location from Omarchy's weather settings to [wttr.in](https://wttr.in). It is off by default. Chats go to Ollama on your own computer by default.
 
@@ -117,4 +117,4 @@ Found a bug or have an idea for a pet or game? [Open an issue](https://github.co
 
 ## License
 
-[MIT](LICENSE). The npm packages in `engine/vendor/` keep their own licenses, listed in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+[MIT](LICENSE). The npm packages in `engine/vendor/` keep their own licenses, listed in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt). [vendor-build](vendor-build/README.md) shows where every bundled file comes from and how to rebuild it.

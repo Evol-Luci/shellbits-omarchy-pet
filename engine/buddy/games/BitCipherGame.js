@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from '../../vendor/react.js';
 import { Box, Text, useInput } from '../../ink.js';
 import { getGlobalConfig } from '../../utils/config.js';
 import { updateHighScore, updateHighScoreTime, formatSolveTime } from '../achievements.js';
-import fs from 'fs';
 import path from 'path';
+import { writeFileAtomic } from '../../utils/atomicWrite.js';
+import { readTextFile } from '../../utils/readTextFile.js';
 import { getDataDir, getAppDir } from '../../utils/paths.js';
 import { generateBitCipherWords } from '../../ai/ollama.js';
 import { GachonBox } from '../components/GachonBox.js';
@@ -36,7 +37,7 @@ const SPECIAL_VALID_WORDS = new Set([
 function loadShippedWords() {
     for (const file of [WORDS_FILE, LEGACY_WORDS_FILE]) {
         try {
-            const parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));
+            const parsed = JSON.parse(readTextFile(file));
             if (Array.isArray(parsed) && parsed.length > 0)
                 return parsed;
         }
@@ -46,7 +47,7 @@ function loadShippedWords() {
 }
 function loadExtraWords() {
     try {
-        const parsed = JSON.parse(fs.readFileSync(extraWordsFile(), 'utf-8'));
+        const parsed = JSON.parse(readTextFile(extraWordsFile()));
         return Array.isArray(parsed) ? parsed.filter(w => typeof w === 'string' && /^[a-z]{5}$/.test(w)) : [];
     }
     catch {
@@ -62,7 +63,7 @@ export function loadWords() {
 function loadUsed() {
     for (const file of [USED_FILE, LEGACY_USED_FILE]) {
         try {
-            const parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));
+            const parsed = JSON.parse(readTextFile(file));
             if (Array.isArray(parsed))
                 return parsed;
         }
@@ -72,14 +73,14 @@ function loadUsed() {
 }
 function saveUsed(used) {
     try {
-        fs.writeFileSync(USED_FILE, JSON.stringify(used, null, 2));
+        writeFileAtomic(USED_FILE, JSON.stringify(used, null, 2));
     }
     catch { /* ignore */ }
 }
 export function saveExtraWords(words) {
     const all = [...new Set([...loadExtraWords(), ...words])];
     try {
-        fs.writeFileSync(extraWordsFile(), JSON.stringify(all, null, 2));
+        writeFileAtomic(extraWordsFile(), JSON.stringify(all, null, 2));
     }
     catch { /* ignore */ }
 }

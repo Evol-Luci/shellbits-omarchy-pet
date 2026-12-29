@@ -1,0 +1,15 @@
+{
+  "name": "shellbits-vendor-build",
+  "private": true,
+  "type": "module",
+  "description": "Rebuilds engine/vendor/ from the npm packages it is made of. Not needed to use ShellBits.",
+  "dependencies": {
+    "ink": "4.4.1",
+    "react": "18.3.1",
+    "string-width": "8.2.0",
+    "yoga-wasm-web": "0.3.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.7"
+  }
+}

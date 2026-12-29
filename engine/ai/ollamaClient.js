@@ -1,7 +1,11 @@
 /** Everything that talks to the local Ollama server, with failures the UI can explain. */
 import { getGlobalConfig } from '../utils/config.js';
+import { limitedChunks, readLimited } from '../utils/readLimited.js';
 const DEFAULT_OLLAMA_API = 'http://localhost:11434/api/generate';
 export const DEFAULT_MODEL = 'llama3.2:3b';
+/** Far more than any answer or model list needs; a bigger one is cut off, not kept in memory. */
+export const MAX_REPLY_BYTES = 1024 * 1024;
+export const MAX_MODEL_LIST_BYTES = 1024 * 1024;
 export function getOllamaApiUrl() {
     return process.env.SHELLBITS_OLLAMA_URL || DEFAULT_OLLAMA_API;
 }
@@ -35,13 +39,11 @@ async function readReply(response, onText) {
     };
     let buffer = '';
     const decoder = new TextDecoder();
-    if (response.body) {
-        for await (const chunk of response.body) {
-            buffer += decoder.decode(chunk, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() ?? '';
-            lines.forEach(take);
-        }
+    for await (const chunk of limitedChunks(response, MAX_REPLY_BYTES)) {
+        buffer += decoder.decode(chunk, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        lines.forEach(take);
     }
     take(buffer);
     if (failed)
@@ -55,6 +57,7 @@ export async function generate(req) {
         const response = await fetch(getOllamaApiUrl(), {
             method: 'POST',
             signal,
+            redirect: 'error', // chats go to the address that was set, nowhere else
             body: JSON.stringify({
                 model: currentModel(),
                 prompt: req.prompt,
@@ -85,11 +88,13 @@ export async function generate(req) {
 export async function listModels() {
     try {
         const url = new URL('/api/tags', getOllamaApiUrl());
-        const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
-        if (!response.ok)
+        const response = await fetch(url, { signal: AbortSignal.timeout(3000), redirect: 'error' });
+        if (!response.ok) {
+            await response.body?.cancel().catch(() => { });
             return null;
-        const data = await response.json();
-        return (data.models ?? []).map((m) => String(m.name ?? '')).filter(Boolean).slice(0, 40);
+        }
+        const data = JSON.parse(await readLimited(response, MAX_MODEL_LIST_BYTES));
+        return (data.models ?? []).map((m) => String(m.name ?? '').slice(0, 200)).filter(Boolean).slice(0, 40);
     }
     catch {
         return null;

@@ -4,6 +4,7 @@ import { mulberry32 } from '../../../utils/rng.js';
 import { getDataDir } from '../../../utils/paths.js';
 import { isOtherArcade } from '../../../utils/arcadeProcess.js';
 import { writeFileAtomic } from '../../../utils/atomicWrite.js';
+import { readTextFile } from '../../../utils/readTextFile.js';
 /**
  * The run in progress, in its own small file. It is written after every action,
  * so closing the window at any moment only pauses the run. There is one slot.
@@ -38,7 +39,7 @@ function playable(file) {
 }
 function read() {
     try {
-        return JSON.parse(fs.readFileSync(runFile(), 'utf8'));
+        return JSON.parse(readTextFile(runFile()));
     }
     catch (err) {
         if (err?.code === 'ENOENT')

@@ -3,6 +3,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { promisify } from 'util';
+import { readLimited } from './readLimited.js';
+import { readTextFile } from './readTextFile.js';
 import { getDataDir } from './paths.js';
 const execFileAsync = promisify(execFile);
 const WEATHER_TTL_MS = 20 * 60 * 1000; // 20 minutes
@@ -39,10 +41,12 @@ export function enabledSenses() {
         return none;
     let prefs = {};
     try {
-        prefs = JSON.parse(fs.readFileSync(path.join(getDataDir(), 'omarchy-plugin-prefs.json'), 'utf8')) ?? {};
+        prefs = JSON.parse(readTextFile(path.join(getDataDir(), 'omarchy-plugin-prefs.json'), 65_536)) ?? {};
     }
-    catch {
-        // No preferences yet
+    catch (err) {
+        // No preferences yet is fine; ones that cannot be read may say no
+        if (err?.code !== 'ENOENT')
+            return none;
     }
     if (prefs.desktopAwareness === false)
         return none;
@@ -84,7 +88,7 @@ export function readOmarchyWeatherLocation(filePath = getWeatherLocationFile()) 
     try {
         if (!fs.existsSync(filePath))
             return null;
-        const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        const raw = JSON.parse(readTextFile(filePath, 65_536));
         const name = typeof raw.name === 'string' ? raw.name.trim() : '';
         const lat = typeof raw.latitude === 'number' && Number.isFinite(raw.latitude) ? raw.latitude : undefined;
         const lon = typeof raw.longitude === 'number' && Number.isFinite(raw.longitude) ? raw.longitude : undefined;
@@ -129,23 +133,17 @@ async function fetchLiveWeather(loc) {
         const res = await fetch(baseUrl, {
             signal: AbortSignal.timeout(3500),
             headers: { 'User-Agent': 'curl/8.0' },
+            redirect: 'error',
         });
-        if (!res.ok)
+        if (!res.ok) {
+            await res.body?.cancel().catch(() => { });
             return null;
-        const text = await res.text();
+        }
+        const text = await readLimited(res, 8192);
         return parseWttrResponse(text, loc.name);
     }
     catch {
-        // Fallback to curl if system proxy/env requires it, still strictly bounded
-        if (process.env.SHELLBITS_WEATHER_URL)
-            return null;
-        try {
-            const { stdout } = await execFileAsync('curl', ['-fsS', '--max-time', '3', `https://wttr.in/${query}?format=%C|%t|%f|%w`], { timeout: 3500, maxBuffer: 8192 });
-            return parseWttrResponse(stdout, loc.name);
-        }
-        catch {
-            return null;
-        }
+        return null;
     }
 }
 async function getWeatherInfo() {

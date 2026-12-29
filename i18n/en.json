@@ -517,6 +517,7 @@
   "service.err.requestFailed": "Daemon request failed",
   "service.copied": "Copied to the clipboard.",
   "service.err.daemonNotReady": "Daemon did not become ready",
+  "service.err.portTaken": "Port %1 is in use by another program or an older ShellBits. Restart the Omarchy shell, or close that program.",
   "service.err.daemonExited": "Daemon exited (%1)",
   "service.notify.title": "ShellBits",
   "service.notify.anomalyTitle": "ShellBits Anomaly",

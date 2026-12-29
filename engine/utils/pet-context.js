@@ -1,7 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { getDataDir } from './paths.js';
-import { writeFileAtomic } from './atomicWrite.js';
+import { isPlainObject } from './configMerge.js';
+import { readStore, writeStore } from './jsonStore.js';
 function dataDir() { return path.join(getDataDir(), 'pet-data'); }
 function defaultContext(id) {
     return {
@@ -16,6 +17,38 @@ function defaultContext(id) {
     };
 }
 /** Chats used to sit in `memory` as "User: … | You: …"; give them their own list. */
+/** Longest chat message and event kept. Answers are a sentence or two. */
+export const MAX_CHAT_CHARS = 1500;
+export const MAX_CHATS = 200;
+export const MAX_EVENTS = 20;
+const MAX_EVENT_CHARS = 500;
+/** Old saves kept chats among the events, so look a little further back for those. */
+const MAX_OLD_LINES = 1000;
+const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
+const time = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+/** What the file says, with anything damaged left out, so it can never stop the daemon. */
+function repair(id, saved) {
+    const ctx = { ...defaultContext(id), ...saved, id };
+    for (const key of ['lastInteraction', 'lastFed', 'lastCleaned', 'lastPlayed', 'lastHealed', 'lastPetted'])
+        ctx[key] = time(saved[key]);
+    ctx.memory = Array.isArray(saved.memory) ? saved.memory.slice(-MAX_OLD_LINES).filter((line) => typeof line === 'string') : [];
+    if (Array.isArray(saved.memoryAt))
+        ctx.memoryAt = saved.memoryAt.slice(-MAX_EVENTS).map(time);
+    else
+        delete ctx.memoryAt;
+    if (saved.lastChatReward !== undefined)
+        ctx.lastChatReward = time(saved.lastChatReward);
+    if (Array.isArray(saved.chats))
+        ctx.chats = saved.chats.slice(-MAX_CHATS).filter((c) => c && typeof c === 'object');
+    else
+        delete ctx.chats;
+    splitChats(ctx);
+    ctx.memory = ctx.memory.slice(-MAX_EVENTS).map((line) => text(line, MAX_EVENT_CHARS));
+    if (ctx.memoryAt)
+        ctx.memoryAt = ctx.memory.length ? ctx.memoryAt.slice(-ctx.memory.length) : [];
+    ctx.chats = ctx.chats.slice(-MAX_CHATS).map((c) => ({ t: time(c.t), user: text(c.user, MAX_CHAT_CHARS), reply: text(c.reply, MAX_CHAT_CHARS) }));
+    return ctx;
+}
 function splitChats(ctx) {
     if (ctx.chats)
         return ctx;
@@ -30,18 +63,31 @@ function splitChats(ctx) {
 export function getPetContext(id) {
     const filePath = path.join(dataDir(), `context-${id}.json`);
     try {
-        const data = fs.readFileSync(filePath, 'utf8');
-        const parsed = JSON.parse(data);
-        // Merge with defaults so new fields added later don't break old files
-        return splitChats({ ...defaultContext(id), ...parsed });
+        const parsed = readStore(filePath);
+        return repair(id, isPlainObject(parsed) ? parsed : {});
     }
     catch {
         return defaultContext(id);
     }
 }
+/** Removes the damaged copies of a pet's file, which hold chats too. */
+export function dropDamagedContexts(id) {
+    const start = `context-${id}.damaged-`;
+    let names;
+    try {
+        names = fs.readdirSync(dataDir());
+    }
+    catch {
+        return;
+    }
+    for (const name of names)
+        if (name.startsWith(start))
+            fs.rmSync(path.join(dataDir(), name), { force: true });
+}
+/** False when the file was left alone because it cannot be read. */
 export function savePetContext(context) {
     const filePath = path.join(dataDir(), `context-${context.id}.json`);
-    writeFileAtomic(filePath, JSON.stringify(context, null, 2));
+    return writeStore(filePath, context, 2);
 }
 // Remove context files for IDs no longer in the active roster.
 // No-op in the current system (companions are never deleted, only deep-sleep).

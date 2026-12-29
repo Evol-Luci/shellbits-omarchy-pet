@@ -68,7 +68,7 @@ else
 fi
 
 export BUDDY_DATA_DIR="${BUDDY_DATA_DIR:-$HOME/.config/buddy-desktop-widget}"
-mkdir -p "$BUDDY_DATA_DIR"
+(umask 077; mkdir -p "$BUDDY_DATA_DIR")
 
 CMD=(
   env

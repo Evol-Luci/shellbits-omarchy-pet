@@ -55,7 +55,7 @@ else
 fi
 
 export BUDDY_DATA_DIR="${BUDDY_DATA_DIR:-$HOME/.config/buddy-desktop-widget}"
-mkdir -p "$BUDDY_DATA_DIR"
+(umask 077; mkdir -p "$BUDDY_DATA_DIR")
 
 export SHELLBITS_USE_USER_DATA=1
 export BUDDY_APP_DIR="${BUDDY_APP_DIR:-$APP_DIR}"

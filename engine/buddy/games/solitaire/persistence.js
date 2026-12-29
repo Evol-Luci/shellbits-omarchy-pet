@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { isOtherArcade } from '../../../utils/arcadeProcess.js';
 import { writeFileAtomic } from '../../../utils/atomicWrite.js';
+import { readTextFile } from '../../../utils/readTextFile.js';
 import { getDataDir } from '../../../utils/paths.js';
 import { replay } from './rules.js';
 /** Raise this whenever old moves would no longer replay into the same game. */
@@ -12,7 +13,7 @@ export function newDeal(seed, draw) {
 }
 function read() {
     try {
-        return JSON.parse(fs.readFileSync(dealFile(), 'utf8')) ?? {};
+        return JSON.parse(readTextFile(dealFile())) ?? {};
     }
     catch (err) {
         return err?.code === 'ENOENT' ? null : {};

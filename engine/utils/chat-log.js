@@ -1,7 +1,5 @@
 import { getGlobalConfig, saveGlobalConfig } from './config.js';
-import { getPetContext, savePetContext } from './pet-context.js';
-export const MAX_EVENTS = 20;
-const MAX_CHATS = 200;
+import { MAX_CHAT_CHARS, MAX_CHATS, MAX_EVENTS, dropDamagedContexts, getPetContext, savePetContext } from './pet-context.js';
 export const MAX_FACTS = 12;
 const MAX_FACT_CHARS = 120;
 export function pushEvent(ctx, ...lines) {
@@ -15,14 +13,18 @@ export function pushEvent(ctx, ...lines) {
 export function rememberChat(petId, user, reply) {
     // Read again right before writing: a care action may have saved meanwhile
     const ctx = getPetContext(petId);
-    ctx.chats = [...(ctx.chats ?? []), { t: Date.now(), user, reply }].slice(-MAX_CHATS);
+    ctx.chats = [...(ctx.chats ?? []), { t: Date.now(), user: user.slice(0, MAX_CHAT_CHARS), reply: reply.slice(0, MAX_CHAT_CHARS) }].slice(-MAX_CHATS);
     ctx.lastInteraction = Date.now();
     savePetContext(ctx);
 }
+/** False when they could not be removed. */
 export function forgetChats(petId) {
     const ctx = getPetContext(petId);
     ctx.chats = [];
-    savePetContext(ctx);
+    if (!savePetContext(ctx))
+        return false;
+    dropDamagedContexts(petId);
+    return true;
 }
 /** Chats and events in the order they happened, newest last. */
 export function buildChatLog(ctx, limit = 40) {

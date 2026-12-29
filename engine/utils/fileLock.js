@@ -16,27 +16,26 @@ export function withFileLock(lockPath, fn) {
     const depth = held.get(lockPath) ?? 0;
     let acquired = false;
     if (depth === 0) {
-        fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+        fs.mkdirSync(path.dirname(lockPath), { recursive: true, mode: 0o700 });
         const deadline = Date.now() + WAIT_MS;
         while (!acquired) {
             try {
-                fs.closeSync(fs.openSync(lockPath, 'wx'));
+                fs.closeSync(fs.openSync(lockPath, 'wx', 0o600));
                 acquired = true;
             }
             catch (err) {
                 if (err?.code !== 'EEXIST')
                     break;
+                if (Date.now() >= deadline)
+                    break;
                 try {
-                    if (Date.now() - fs.statSync(lockPath).mtimeMs > STALE_MS) {
+                    // lstat: a link that leads nowhere is an old lock too
+                    if (Date.now() - fs.lstatSync(lockPath).mtimeMs > STALE_MS) {
                         fs.unlinkSync(lockPath);
                         continue;
                     }
                 }
-                catch {
-                    continue;
-                } // released in between
-                if (Date.now() >= deadline)
-                    break;
+                catch { /* released in between, or not ours to remove */ }
                 // Random waits, so one busy process cannot keep winning the lock.
                 Atomics.wait(sleeper, 0, 0, 1 + Math.random() * STEP_MS);
             }

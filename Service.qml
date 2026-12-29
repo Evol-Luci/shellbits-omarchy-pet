@@ -19,7 +19,6 @@ Item {
   readonly property string pluginId: "io.github.evol-luci.shellbits"
   readonly property string scriptDir: String(Qt.resolvedUrl("scripts")).replace(/^file:\/\//, "").replace(/\/+$/, "")
   readonly property string daemonScript: scriptDir + "/run-daemon.sh"
-  readonly property string apiCallScript: scriptDir + "/api-call.sh"
   readonly property string launchArcadeScript: scriptDir + "/launch-arcade.sh"
   readonly property int daemonPort: {
     var envPort = parseInt(Quickshell.env("SHELLBITS_PORT") || "40440", 10)
@@ -28,6 +27,12 @@ Item {
   readonly property string baseUrl: "http://127.0.0.1:" + daemonPort
   readonly property string sseUrl: baseUrl + "/api/events"
   readonly property int maxPayloadBytes: 524288
+  // The daemon answers only callers that know its key, kept in a private file
+  readonly property string dataDir: Quickshell.env("BUDDY_DATA_DIR") || (Quickshell.env("HOME") + "/.config/buddy-desktop-widget")
+  readonly property string apiKeyPath: dataDir + "/api-key.header"
+  // Set only while the daemon has shown that it knows the key too
+  property string _apiKey: ""
+  property string _daemonError: ""
 
   // Daemon & request lifecycle
   property string daemonState: "starting" // starting | connected | offline | error
@@ -248,6 +253,12 @@ Item {
       return null
     }
 
+    var isHealthCheck = path.indexOf("/healthz") === 0
+    if (!isHealthCheck && _apiKey === "") {
+      onDone(false, 0, null, svcStrings.t("service.err.connectionFailed"))
+      return null
+    }
+
     var xhr = new XMLHttpRequest()
     var settled = false
 
@@ -258,6 +269,11 @@ Item {
     }
 
     xhr.onreadystatechange = function() {
+      if (xhr.readyState === XMLHttpRequest.LOADING && !settled && String(xhr.responseText || "").length > maxPayloadBytes) {
+        finish(false, 0, null, svcStrings.t("service.err.responseTooLarge"))
+        _abortXhr(xhr)
+        return
+      }
       if (xhr.readyState !== XMLHttpRequest.DONE) return
       if (destroying || settled) return
       var status = Number(xhr.status) || 0
@@ -285,6 +301,7 @@ Item {
       xhr.open(method, baseUrl + path, true)
       try { xhr.timeout = timeoutMs } catch (e) {}
       xhr.setRequestHeader("Accept", "application/json")
+      if (!isHealthCheck) xhr.setRequestHeader("X-ShellBits-Key", _apiKey)
       if (method === "POST") {
         xhr.setRequestHeader("Content-Type", "application/json")
         xhr.send(bodyStr !== null && bodyStr !== undefined ? bodyStr : "{}")
@@ -651,8 +668,10 @@ Item {
       connectSse()
       fetchState()
     } else if (!daemonProc.running) {
+      if (reconnectTimer.running) return // stopped a moment ago; wait before the next try
       _readyChecks = 0
       ownsDaemon = true
+      _daemonError = ""
       daemonProc.command = [daemonScript]
       daemonProc.running = true
       daemonReadyTimer.restart()
@@ -661,29 +680,44 @@ Item {
     }
   }
 
+  function _readApiKey() {
+    apiKeyView.failed = false
+    apiKeyView.reload()
+    apiKeyView.waitForJob() // reload() reads in the background
+    return apiKeyView.failed ? "" : Model.apiKeyFromHeader(apiKeyView.text())
+  }
+
+  // Asks the daemon to prove that it knows the key before the key or anything
+  // about the pets is sent, in case another program has taken the port.
   function probeHealth() {
     if (destroying || _healthInFlight) return
+    var key = _readApiKey()
+    var challenge = Model.randomHex(32)
     _healthInFlight = true
     healthWatchdog.restart()
-    _healthXhr = _sendJsonXhr("GET", "/healthz", null, 5000, function(ok) {
+    _healthXhr = _sendJsonXhr("GET", "/healthz?challenge=" + challenge, null, 5000, function(ok, status, parsed) {
       healthWatchdog.stop()
       _healthInFlight = false
       _healthXhr = null
-      _handleHealthResult(ok)
+      var known = ok && key !== "" && !!parsed && parsed.proof === Model.hmacSha256(key, challenge)
+      _apiKey = known ? key : ""
+      _handleHealthResult(known)
     })
   }
 
   function ensureDaemonAndConnect() {
     if (destroying) return
     daemonState = "starting"
+    reconnectTimer.stop()
     probeHealth()
   }
 
+  // -q and --noproxy: a curl setting or a proxy must never get the key
   function connectSse() {
     if (destroying || sseProc.running) return
     _sseEventName = ""
     _sseData = ""
-    sseProc.command = ["curl", "-sN", "--no-buffer", "--connect-timeout", "2", sseUrl]
+    sseProc.command = ["curl", "-q", "--noproxy", "*", "-sN", "--no-buffer", "--connect-timeout", "2", "--speed-limit", "1", "--speed-time", "70", "-H", "@" + apiKeyPath, sseUrl]
     sseProc.running = true
   }
 
@@ -1157,19 +1191,34 @@ Item {
     id: daemonProc
     running: false
     command: []
-    stderr: StdioCollector { id: daemonStderr; waitForEnd: true }
+    // Only the last thing it reported is kept, however long it runs
+    stderr: SplitParser {
+      onRead: function(line) { if (root._daemonError === "" || line.indexOf("[Daemon]") === 0) root._daemonError = Model.plainText(line, 140) }
+    }
     onExited: function(exitCode) {
       if (root.destroying) return
       root.ownsDaemon = false
+      root._apiKey = ""
+      root._readyChecks = 0
+      daemonReadyTimer.stop() // reconnectTimer decides when to try again
       if (root.daemonState !== "connected") {
         root.daemonState = "error"
-        let err = Model.plainText(daemonStderr.text || "", 140)
-        root.lastError = err !== "" ? err : svcStrings.t("service.err.daemonExited").arg(exitCode)
+        if (exitCode === 3) root.lastError = svcStrings.t("service.err.portTaken").arg(root.daemonPort)
+        else root.lastError = root._daemonError !== "" ? root._daemonError : svcStrings.t("service.err.daemonExited").arg(exitCode)
       } else {
         root.daemonState = "offline"
       }
       root.scheduleReconnect()
     }
+  }
+
+  FileView {
+    id: apiKeyView
+    property bool failed: false
+    path: root.apiKeyPath
+    blockLoading: true
+    printErrors: false
+    onLoadFailed: failed = true
   }
 
   Process {
@@ -1182,6 +1231,7 @@ Item {
     }
     onExited: {
       if (root.destroying) return
+      root._apiKey = ""
       if (root.daemonState === "connected") root.daemonState = "offline"
       root.scheduleReconnect()
     }

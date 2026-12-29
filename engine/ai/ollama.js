@@ -4,7 +4,7 @@ import { collectedPets } from '../buddy/meadow.js';
 import { getCompanion } from '../buddy/roster.js';
 import { getGlobalConfig } from '../utils/config.js';
 import { getSeasonalEvent, getBuddyBirthdayEvent } from '../utils/events.js';
-import { getPetContext, savePetContext } from '../utils/pet-context.js';
+import { MAX_CHAT_CHARS, getPetContext, savePetContext } from '../utils/pet-context.js';
 import { formatMemoriesForPrompt } from '../utils/important-memories.js';
 import { getDesktopContext, formatDesktopContextForPrompt, } from '../utils/desktop-context.js';
 import { describeCareLimits, isTooFullToEat } from '../buddy/careRules.js';
@@ -89,7 +89,8 @@ export function formatRecentChatsForPrompt(chats = []) {
     return recent.map((c) => `Them: ${clip(c.user, 120)}\nYou: ${clip(c.reply, 160)}`).join('\n');
 }
 export function cleanOllamaReply(raw) {
-    let text = raw.replace(/\r\n?/g, '\n').trim();
+    // A sentence or two is asked for; a model that never stops is cut off
+    let text = raw.slice(0, MAX_CHAT_CHARS).replace(/\r\n?/g, '\n').trim();
     // Strip outer quotation marks if the model wrapped its entire dialogue line in quotes
     if (text.length >= 2 &&
         ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith('“') && text.endsWith('”')))) {
@@ -179,7 +180,7 @@ export async function generateWormNames(count, existingNames) {
         const response = await callOllama(prompt, 'You are a creative naming assistant.', '', { numPredict: 120, numCtx: 1024, raw: true });
         if (!response)
             throw new Error('No response');
-        const names = response.split(',').map(n => n.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
+        const names = response.split(',').map(n => n.trim().replace(/^['"]|['"]$/g, '').slice(0, 40)).filter(Boolean);
         if (names.length >= count)
             return names.slice(0, count);
         throw new Error('Not enough names');

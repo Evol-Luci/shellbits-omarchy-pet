@@ -1,7 +1,10 @@
+import { once } from 'events';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { ensureApiKey } from '../utils/apiKey.js';
 import { getDataDir } from '../utils/paths.js';
+import { protectDataDir } from '../utils/privateData.js';
 import { initConfig, getGlobalConfig, reloadGlobalConfig, getExternalRevision, } from '../utils/config.js';
 import { initRacingConfig, autoResolveRaces } from '../utils/racing.js';
 import { checkLoginStreak } from '../buddy/rewards.js';
@@ -28,8 +31,8 @@ if (!process.env.BUDDY_DATA_DIR) {
 if (!process.env.BUDDY_APP_DIR) {
     process.env.BUDDY_APP_DIR = REPO_ROOT;
 }
-/** Exit code when another daemon already serves the port. */
-const EXIT_ALREADY_RUNNING = 3;
+/** Exit code when the port is taken. Service.qml explains it to the player. */
+const EXIT_PORT_TAKEN = 3;
 function resolvePort() {
     const raw = process.env.SHELLBITS_PORT;
     if (raw === undefined || raw === '')
@@ -40,9 +43,27 @@ function resolvePort() {
     return parsed;
 }
 async function main() {
+    // Take the port before touching anything: when it is in use this process
+    // stops, and two daemons would tick every pet twice.
+    let apiHandler = () => false;
+    let getCtx = () => ({}); // the health check needs none of it
+    let apiKey = null; // until it is set, every caller is refused
+    const port = resolvePort();
+    const server = startServer(() => getCtx(), { port, host: '127.0.0.1', apiHandler: (...args) => apiHandler(...args), apiKey: () => apiKey });
+    server.on('error', (err) => {
+        if (err.code === 'EADDRINUSE') {
+            console.error(`[Daemon] Port ${port} is already in use, by another ShellBits or another program.`);
+            process.exit(EXIT_PORT_TAKEN);
+        }
+        if (!server.listening) {
+            console.error('[Daemon] Could not listen:', err);
+            process.exit(1);
+        }
+    });
+    await once(server, 'listening');
+    protectDataDir();
     await initConfig();
     const dataDir = getDataDir();
-    fs.mkdirSync(dataDir, { recursive: true });
     const runtime = createDaemonRuntime();
     const sseHub = new SseHub(() => buildStateSnapshot(runtime));
     runtime.onReactionCleared = () => sseHub.broadcastState();
@@ -65,7 +86,6 @@ async function main() {
     let anomalyTimer = null;
     let watchDebounceTimer = null;
     let fsWatcher = null;
-    let server = null;
     const shutdown = () => {
         if (shuttingDown)
             return;
@@ -119,7 +139,7 @@ async function main() {
             process.exit(0);
         }
     };
-    const getCtx = () => ({
+    getCtx = () => ({
         showMenu: false,
         showShop: false,
         showWardrobe: false,
@@ -147,21 +167,15 @@ async function main() {
         setWindowLayer: () => { },
         exit: shutdown,
     });
-    const apiHandler = createApiHandler(runtime, sseHub);
-    const port = resolvePort();
-    server = startServer(getCtx, { port, host: '127.0.0.1', apiHandler });
-    server.on('error', (err) => {
-        // Another daemon owns the port. Two daemons would tick every pet twice.
-        if (err.code === 'EADDRINUSE') {
-            console.error(`[Daemon] Port ${port} is already in use; another ShellBits daemon is running.`);
-            process.exit(EXIT_ALREADY_RUNNING);
-        }
-    });
-    server.on('listening', () => {
-        const addr = server?.address();
-        const actualPort = addr && typeof addr === 'object' ? addr.port : port;
-        process.stdout.write(`SHELLBITS_DAEMON_READY port=${actualPort}\n`);
-    });
+    apiHandler = createApiHandler(runtime, sseHub);
+    try {
+        apiKey = ensureApiKey();
+    }
+    catch (err) {
+        console.error('[Daemon] Cannot save the access key in the data folder:', err);
+        process.exit(1);
+    }
+    process.stdout.write(`SHELLBITS_DAEMON_READY port=${server.address().port}\n`);
     // Async Ollama warmup + 4-minute keepalive
     onOllamaStatus((problem) => {
         if (shuttingDown)

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.evol-luci.shellbits",
   "name": "ShellBits",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "Luci Evol",
   "license": "MIT",
   "description": "An ASCII pet that lives in your Omarchy bar. Hatch an egg, feed it, and play 21 terminal games together. Collect 39 species and 24 hats. It follows your theme, needs no account, and can chat through Ollama on your own computer.",

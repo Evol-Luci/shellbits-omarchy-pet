@@ -13,9 +13,10 @@ import { markReflected } from '../utils/important-memories.js';
 import { chatWithBuddy, commentOnAction, warmupOllama } from '../ai/ollama.js';
 import { describeSenses } from '../utils/desktop-context.js';
 import { currentModel, listModels } from '../ai/ollamaClient.js';
+import { MAX_CHAT_CHARS } from '../utils/pet-context.js';
 import { MAX_FACTS, addFact, factFromMessage, forgetChats, removeFact } from '../utils/chat-log.js';
 import { HATS } from '../buddy/types.js';
-import { BOOLEAN_PREFS, buildStateSnapshot, enqueueMilestone, getPendingEgg, savePrefs, setReaction, EGG_TYPES, VALID_OVERLAY_CORNERS, VALID_OVERLAY_LAYERS, } from './state.js';
+import { BOOLEAN_PREFS, buildStateSnapshot, enqueueMilestone, getPendingEgg, loadPrefs, prefsReachable, savePrefs, setReaction, EGG_TYPES, VALID_OVERLAY_CORNERS, VALID_OVERLAY_LAYERS, } from './state.js';
 const MAX_BODY_BYTES = 16384;
 const ALLOWED_BUY_EGG_TYPES = [
     'mystery',
@@ -34,6 +35,14 @@ function sendJson(res, status, payload) {
         return;
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(payload));
+}
+/** One request that goes wrong must not take the daemon down. */
+function failed(res, err) {
+    console.error('[Daemon] Request failed:', err);
+    if (res.headersSent)
+        res.end();
+    else
+        sendJson(res, 500, { ok: false, error: 'Internal error' });
 }
 function readJsonBody(req, res) {
     return new Promise((resolve) => {
@@ -112,7 +121,12 @@ export function createApiHandler(runtime, sseHub) {
                 sendJson(res, 405, { ok: false, error: 'Method Not Allowed' });
                 return true;
             }
-            sendJson(res, 200, buildStateSnapshot(runtime));
+            try {
+                sendJson(res, 200, buildStateSnapshot(runtime));
+            }
+            catch (err) {
+                failed(res, err);
+            }
             return true;
         }
         // GET /api/events
@@ -132,7 +146,7 @@ export function createApiHandler(runtime, sseHub) {
             }
             void Promise.all([listModels(), describeSenses()]).then(([models, senses]) => {
                 sendJson(res, 200, { ok: true, models, senses, backups: listBackups() });
-            });
+            }).catch((err) => failed(res, err));
             return true;
         }
         // GET /api/save/backups
@@ -483,7 +497,7 @@ export function createApiHandler(runtime, sseHub) {
                             if (now - lastPush < 80)
                                 return;
                             lastPush = now;
-                            sseHub.broadcastEvent('chat', { text });
+                            sseHub.broadcastEvent('chat', { text: text.slice(0, MAX_CHAT_CHARS) });
                         },
                     });
                     if (!result.ok) {
@@ -514,8 +528,10 @@ export function createApiHandler(runtime, sseHub) {
                 }
                 case '/api/chat/forget': {
                     const buddy = getCompanion();
-                    if (buddy?.id)
-                        forgetChats(buddy.id);
+                    if (buddy?.id && !forgetChats(buddy.id)) {
+                        sendJson(res, 500, { ok: false, msg: 'The conversations could not be removed: the file cannot be read.', state: buildStateSnapshot(runtime) });
+                        return;
+                    }
                     sseHub.broadcastState();
                     sendJson(res, 200, { ok: true, msg: `${buddy?.name ?? 'ShellBit'} forgot your conversations.`, state: buildStateSnapshot(runtime) });
                     return;
@@ -738,7 +754,13 @@ export function createApiHandler(runtime, sseHub) {
                     return;
                 }
                 case '/api/prefs': {
-                    const nextPrefs = { ...runtime.prefs };
+                    // Read again: the file may have been out of reach when the daemon started
+                    const stored = loadPrefs();
+                    if (!prefsReachable()) {
+                        sendJson(res, 500, { ok: false, msg: 'Settings could not be saved: the file cannot be read.', state: buildStateSnapshot(runtime) });
+                        return;
+                    }
+                    const nextPrefs = { ...stored };
                     let prefsChanged = false;
                     let configChanged = false;
                     for (const key of BOOLEAN_PREFS) {
@@ -864,7 +886,7 @@ export function createApiHandler(runtime, sseHub) {
                     return;
                 }
             }
-        })();
+        })().catch((err) => failed(res, err));
         return true;
     };
 }

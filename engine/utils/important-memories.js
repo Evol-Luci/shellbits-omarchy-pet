@@ -7,24 +7,25 @@
  * is intentionally stable so a vector DB can replace the body later without
  * touching callers.
  */
-import fs from 'fs';
 import path from 'path';
 import { getDataDir } from './paths.js';
-import { writeFileAtomic } from './atomicWrite.js';
+import { readStore, writeStore } from './jsonStore.js';
 const MAX_MEMORIES = 50;
 const MILESTONE_TYPES = ['milestone'];
 function memoriesPath(companionId) {
     return path.join(getDataDir(), 'pet-data', `memories-${companionId}.json`);
 }
+const isText = (value, max) => typeof value === 'string' && value.length <= max;
+const isTextList = (value, max) => value === undefined || (Array.isArray(value) && value.every((v) => isText(v, max)));
+/** Damaged entries are left out, so they can never stop the daemon. */
+function isWhole(m) {
+    return Boolean(m) && isText(m.id, 100) && isText(m.title, 500) && isText(m.summary, 5000)
+        && Number.isFinite(m.timestamp) && Math.abs(m.timestamp) < 8.64e15
+        && isTextList(m.fullLog, 5000) && isTextList(m.participants, 200) && isTextList(m.tags, 200);
+}
 export function getMemories(companionId) {
-    try {
-        const raw = fs.readFileSync(memoriesPath(companionId), 'utf8');
-        const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed : [];
-    }
-    catch {
-        return [];
-    }
+    const parsed = readStore(memoriesPath(companionId));
+    return Array.isArray(parsed) ? parsed.filter(isWhole) : [];
 }
 export function saveMemory(companionId, memory) {
     const full = { ...memory, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` };
@@ -41,10 +42,10 @@ export function saveMemory(companionId, memory) {
         const room = Math.max(0, MAX_MEMORIES - milestones.length);
         const trimmed = room > 0 ? nonMilestones.slice(-room) : [];
         const final = [...milestones, ...trimmed].sort((a, b) => a.timestamp - b.timestamp);
-        writeFileAtomic(memoriesPath(companionId), JSON.stringify(final, null, 2));
+        writeStore(memoriesPath(companionId), final, 2);
         return full;
     }
-    writeFileAtomic(memoriesPath(companionId), JSON.stringify(updated, null, 2));
+    writeStore(memoriesPath(companionId), updated, 2);
     return full;
 }
 /** Marks a memory as looked back on. Returns it, or null when gone or already done. */
@@ -54,7 +55,7 @@ export function markReflected(companionId, memoryId) {
     if (!memory || memory.reflectedAt)
         return null;
     memory.reflectedAt = Date.now();
-    writeFileAtomic(memoriesPath(companionId), JSON.stringify(all, null, 2));
+    writeStore(memoriesPath(companionId), all, 2);
     return memory;
 }
 export function getRecentMemories(companionId, n) {

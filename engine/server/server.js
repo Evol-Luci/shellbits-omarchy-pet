@@ -1,4 +1,5 @@
 import http from 'http';
+import { API_KEY_HEADER, isApiKey } from '../utils/apiKey.js';
 import { applyRateLimiter } from '../middleware/rateLimiter.js';
 import { handleMonitorRoutes, incrementCounter } from './routes/monitor.js';
 import { handleCareRoutes } from './routes/care.js';
@@ -29,9 +30,6 @@ export function startServer(getCtx, options) {
             res.end('Forbidden\n');
             return;
         }
-        // Rate limiting – if handled (429) we stop further processing
-        if (applyRateLimiter(req, res))
-            return;
         if (req.method !== 'POST' && req.method !== 'GET') {
             res.writeHead(404);
             res.end('Not found\n');
@@ -46,6 +44,17 @@ export function startServer(getCtx, options) {
             res.end('Bad request\n');
             return;
         }
+        // Other programs and users on this computer can reach the port too. Only
+        // the health check, which tells nothing about the pets, works without the key.
+        if (!options?.legacyRoutes && url.pathname !== '/healthz'
+            && !isApiKey(req.headers[API_KEY_HEADER.toLowerCase()], options?.apiKey?.() ?? null)) {
+            res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Unauthorized' }));
+            return;
+        }
+        // After the key, so strangers cannot use up what the panel needs
+        if (applyRateLimiter(req, res))
+            return;
         const ctx = getCtx();
         // Increment request counter for monitoring
         incrementCounter(url.pathname);
@@ -55,7 +64,7 @@ export function startServer(getCtx, options) {
                 return;
         }
         if (!options?.legacyRoutes) {
-            if (handleMonitorRoutes(url, req, res, ctx))
+            if (handleMonitorRoutes(url, req, res, ctx, options?.apiKey?.() ?? null))
                 return;
             res.writeHead(404);
             res.end('Not found\n');
@@ -95,6 +104,10 @@ export function startServer(getCtx, options) {
         res.writeHead(404);
         res.end('Not found\n');
     });
+    // Slow or idle callers must not hold on to a connection. An event stream has
+    // sent its whole request, so these do not touch it.
+    server.headersTimeout = 10_000;
+    server.requestTimeout = 15_000;
     server.on('error', (err) => {
         console.error('[Server] Server error:', err);
     });
