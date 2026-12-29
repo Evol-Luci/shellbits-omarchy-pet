@@ -11,6 +11,9 @@ import { handleTheme } from './routes/theme.js';
 import { handleRegistry, handleRegistryToggle } from './routes/registry.js';
 import { handleTicker } from './routes/ticker.js';
 const ALLOWED_HOST_RE = /^(127\.0\.0\.1|localhost)(:\d+)?$/i;
+export function isPublicHealthCheck(req) {
+    return req.method === 'GET' && (req.url ?? '').split('?')[0] === '/healthz';
+}
 export function startServer(getCtx, options) {
     const port = options?.port !== undefined ? options.port : 40440;
     const host = options?.host ?? '127.0.0.1';
@@ -35,6 +38,10 @@ export function startServer(getCtx, options) {
             res.end('Not found\n');
             return;
         }
+        // The one rule for what works without the key: exactly GET /healthz, which
+        // tells nothing about the pets. It is answered here, so no other part has to
+        // know about it. Any other spelling or method is a request like all others.
+        const publicHealthCheck = isPublicHealthCheck(req);
         let url;
         try {
             url = new URL(req.url || '/', 'http://127.0.0.1');
@@ -44,16 +51,20 @@ export function startServer(getCtx, options) {
             res.end('Bad request\n');
             return;
         }
-        // Other programs and users on this computer can reach the port too. Only
-        // the health check, which tells nothing about the pets, works without the key.
-        if (!options?.legacyRoutes && url.pathname !== '/healthz'
-            && !isApiKey(req.headers[API_KEY_HEADER.toLowerCase()], options?.apiKey?.() ?? null)) {
-            res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+        if (publicHealthCheck) {
+            incrementCounter('/healthz');
+            handleMonitorRoutes(url, req, res, getCtx(), options?.apiKey?.() ?? null);
+            return;
+        }
+        // Other programs and users on this computer can reach the port too
+        if (!options?.legacyRoutes && !isApiKey(req.headers[API_KEY_HEADER.toLowerCase()], options?.apiKey?.() ?? null)) {
+            res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', Connection: 'close' });
             res.end(JSON.stringify({ ok: false, error: 'Unauthorized' }));
             return;
         }
-        // After the key, so strangers cannot use up what the panel needs
-        if (applyRateLimiter(req, res))
+        // Only requests that showed the key get here, so strangers cannot use up
+        // what the panel needs
+        if (applyRateLimiter(req, res, url.pathname))
             return;
         const ctx = getCtx();
         // Increment request counter for monitoring

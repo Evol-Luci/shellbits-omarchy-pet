@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3
+
+- Other programs on your computer can no longer slow down the panel by flooding the health check with odd requests
+
 ## 1.0.2
 
 Security and privacy, after the marketplace review.

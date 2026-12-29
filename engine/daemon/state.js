@@ -727,7 +727,7 @@ export function buildStateSnapshot(runtime) {
     const keepsakes = companion?.id ? buildKeepsakes(companion.id) : [];
     const chatLog = companion?.id ? buildChatLog(getPetContext(companion.id)) : [];
     return {
-        version: '1.0.2',
+        version: '1.0.3',
         timestamp: Date.now(),
         hasCompanion,
         pendingHatchType: getPendingEgg(config) ?? null,

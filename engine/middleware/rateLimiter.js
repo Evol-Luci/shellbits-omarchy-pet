@@ -1,7 +1,7 @@
 // src/middleware/rateLimiter.ts
 // Simple token-bucket rate limiter for localhost requests.
 // Tokens replenish continuously at RATE per second, burst capacity = BURST, max = MAX_BURST.
-// GET /healthz and GET /api/events are exempt.
+// GET /api/events is exempt. The server answers GET /healthz before it gets here.
 const RATE = 30; // tokens added per second
 const BURST = 60; // initial burst capacity
 const MAX_BURST = 120; // maximum accumulated burst capacity
@@ -20,9 +20,8 @@ function refill() {
  * Apply rate limiting to an incoming request.
  * Returns true if the request has been handled (e.g., 429 sent).
  */
-export function applyRateLimiter(req, res) {
-    const pathname = (req.url || '/').split('?')[0];
-    if (req.method === 'GET' && (pathname === '/healthz' || pathname === '/api/events')) {
+export function applyRateLimiter(req, res, pathname) {
+    if (req.method === 'GET' && pathname === '/api/events') {
         return false;
     }
     refill();
