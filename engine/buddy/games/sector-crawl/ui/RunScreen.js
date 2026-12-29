@@ -1,12 +1,12 @@
 import React from '../../../../vendor/react.js';
 import { Box, Text } from '../../../../ink.js';
 import { PetPanel } from '../../../components/PetPanel.js';
-import { ENEMIES, LAST_FLOOR, MAX_MODULES, actOf, isBoss } from '../balance.js';
-import { inView, interactable, me, threatened } from '../board.js';
+import { ENEMIES, LAST_FLOOR, MAX_MODULES, actOf } from '../balance.js';
+import { me, threatened } from '../board.js';
 import { ACT_NAMES, MODULES } from '../content.js';
 import { blinkProblem, campfireOffers, currentEvent, hex } from '../engine.js';
 import { key as tileKey } from '../generation.js';
-import { arrivals, cellGlyph, describeTile, enemyColor, intentText } from './mapText.js';
+import { CAUGHT, arrivals, cellGlyph, describeTile, enemyColor, intentText, nearby, useHere } from './mapText.js';
 import { Card, Frame, KeyLine, bar, count, wrapText } from './parts.js';
 const MAIN_WIDTH = 64;
 const SIDE_WIDTH = 26;
@@ -122,24 +122,13 @@ function MapBoard({ run, threats, cursor, low }) {
         }) })))));
 }
 function promptFor(run, threats) {
-    const hit = threats.get(tileKey(run.player.x, run.player.y));
-    if (hit)
-        return 'It is about to catch you! Step away, or walk into it to strike first.';
-    const use = interactable(run);
-    const chance = Math.round(me(run).hackChance * 100);
-    switch (use?.tile) {
-        case '>': return 'E Go deeper. Half your loose shards become safe.';
-        case '^': return run.floor.number === LAST_FLOOR ? 'E Go home.' : `E Leave now with all ${run.banked + run.atRisk} shards and a bonus.`;
-        case 'T': return `E Hack the terminal (${chance}%, one try).`;
-        case 'R': return `E Cut the shield relay (${Math.min(100, chance + 10)}%, only while the shield is up).`;
-        case 'trap': return `E Disarm the trap (${Math.min(100, chance + 20)}%).`;
-        case '?': return 'E Take a closer look.';
-        default: return '';
-    }
+    if (threats.has(tileKey(run.player.x, run.player.y)))
+        return CAUGHT;
+    const use = useHere(run);
+    return use && `E ${use}`;
 }
 function Nearby({ run }) {
-    const far = (e) => (isBoss(e.kind) ? 0 : Math.hypot(e.x - run.player.x, e.y - run.player.y));
-    const near = run.floor.enemies.filter(e => !e.hidden && (e.awake || inView(run, e))).sort((a, b) => far(a) - far(b));
+    const near = nearby(run);
     return (React.createElement(Box, { borderStyle: "round", borderColor: "gray", paddingX: 1, flexDirection: "column", height: 6 },
         React.createElement(Text, { bold: true }, near.length > 3 ? `NEARBY (${near.length})` : 'NEARBY'),
         near.length === 0 && React.createElement(Text, { dimColor: true }, "All quiet."),

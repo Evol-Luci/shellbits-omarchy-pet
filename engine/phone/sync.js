@@ -8,6 +8,7 @@
 import { checkBondMilestones } from '../buddy/achievements.js';
 import { tickCompanionBio } from '../buddy/metabolism.js';
 import { clone, mergeConfig } from '../utils/configMerge.js';
+import { mergeGameRecords, openPuzzleLists, settleCounts } from './gameRecords.js';
 /** Each device keeps its own. */
 export const DEVICE_ONLY = [
     'activeCompanionIndex', 'favoritesOnly', 'minimalMode', 'uiColorMode', 'monoAccentColor', 'uiOpacity',
@@ -119,6 +120,7 @@ function mergeLogins(out, phone, pc) {
  */
 export function mergePhoneSave(base, phone, pc, now) {
     [base, phone, pc] = [clone(base), clone(phone), clone(pc)];
+    openPuzzleLists(base, phone, pc);
     // Only the pets of `base` move on. Rewards its pets grow into were not paid to anyone.
     const then = clone(base);
     liveUntil(then, now);
@@ -159,11 +161,7 @@ export function mergePhoneSave(base, phone, pc, now) {
     const shown = pc.companions[pc.activeCompanionIndex]?.id;
     out.activeCompanionIndex = Math.max(0, out.companions.findIndex((pet) => pet.id === shown));
     mergeLogins(out, phone, pc);
-    // 0 moves means solved before moves were kept, so any number is better
-    for (const [level, moves] of Object.entries(out.sokobanBest ?? {})) {
-        const known = [moves, phone.sokobanBest?.[level], pc.sokobanBest?.[level]].filter((n) => !!n);
-        out.sokobanBest[level] = known.length ? Math.min(...known) : 0;
-    }
+    mergeGameRecords(out, base, phone, pc);
     if (out.tamagotchiMode !== false) {
         delete out.bioPausedAt;
         for (const pet of out.companions)
@@ -173,8 +171,8 @@ export function mergePhoneSave(base, phone, pc, now) {
         out.bioPausedAt ??= now;
     return out;
 }
-/** Levels that both devices reached only together. Saves, so only for the save in use. */
-export function settleBonds(save) {
+/** Bond levels and awards that both devices reached only together. Saves, so only for the save in use. */
+export function settleTogether(save) {
     let news = '';
     for (const pet of [...save.companions, ...(save.meadowPets ?? [])]) {
         while (pet.bondXP >= pet.bondLevel * 100) {
@@ -183,5 +181,5 @@ export function settleBonds(save) {
             news += checkBondMilestones(pet, save);
         }
     }
-    return news.trim();
+    return (news + settleCounts(save)).trim();
 }

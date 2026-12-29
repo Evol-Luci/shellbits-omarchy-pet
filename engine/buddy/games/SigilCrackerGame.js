@@ -4,39 +4,9 @@ import { getGlobalConfig } from '../../utils/config.js';
 import { updateHighScore } from '../achievements.js';
 import { GachonBox } from '../components/GachonBox.js';
 import { PetPanel } from '../components/PetPanel.js';
-const SYMBOLS = ['●', '◆', '▲', '★', '✿', '♥'];
-const COLORS_FOR = ['red', 'yellow', 'cyan', 'magenta', 'green', 'white'];
-const CODE_LEN = 4;
-const MAX_ATTEMPTS = 8;
+import { CODE_LEN, COLORS_FOR, MAX_ATTEMPTS, SYMBOLS, randomCode, scorePegs } from './sigilCode.js';
 /** Columns between the left edge of a guess and its hint counts. */
 const HINT_GAP = ' '.repeat(13);
-function randomCode() {
-    return Array.from({ length: CODE_LEN }, () => Math.floor(Math.random() * SYMBOLS.length));
-}
-/** How many symbols sit in the right slot, and how many others are in the code but in another slot. */
-export function scorePegs(guess, code) {
-    let blacks = 0;
-    const remainG = [...guess];
-    const remainC = [...code];
-    for (let i = 0; i < CODE_LEN; i++) {
-        if (guess[i] === code[i]) {
-            blacks++;
-            remainG[i] = -1;
-            remainC[i] = -1;
-        }
-    }
-    let whites = 0;
-    for (let i = 0; i < CODE_LEN; i++) {
-        if (remainG[i] === -1)
-            continue;
-        const j = remainC.indexOf(remainG[i]);
-        if (j !== -1) {
-            whites++;
-            remainC[j] = -1;
-        }
-    }
-    return { blacks, whites };
-}
 export function SigilCrackerGame({ onEnd, onMilestone }) {
     const onEndRef = useRef(onEnd);
     onEndRef.current = onEnd;
@@ -122,7 +92,8 @@ export function SigilCrackerGame({ onEnd, onMilestone }) {
             s.rows.push({ guess: [...s.current], blacks, whites });
             if (blacks === CODE_LEN) {
                 s.phase = 'won';
-                s.gamesWon++;
+                // A phone may have added wins during this session
+                s.gamesWon = (getGlobalConfig().highScores?.mastermind || 0) + 1;
                 s.sessionWins++;
                 const hs = updateHighScore('mastermind', s.gamesWon);
                 if (hs.isNewHighScore)

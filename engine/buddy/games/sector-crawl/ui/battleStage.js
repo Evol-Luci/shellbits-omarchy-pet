@@ -3,7 +3,7 @@ import { RARITY_COLORS } from '../../../types.js';
 import { ENEMIES } from '../balance.js';
 import { MAX_CHARGE } from '../battle.js';
 import { FOE_ART } from './foeArt.js';
-import { bar } from './parts.js';
+import { bar } from './text.js';
 /**
  * Draws a battle as a grid of coloured characters: the pet in front on the left,
  * the enemies further back on the right. A picture depends only on the step being

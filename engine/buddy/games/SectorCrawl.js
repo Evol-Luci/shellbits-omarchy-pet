@@ -10,12 +10,14 @@ import { startRun } from './sector-crawl/expedition.js';
 import { clearRun, loadRun, saveRun } from './sector-crawl/persistence.js';
 import { outcomeLine, settleRun } from './sector-crawl/settlement.js';
 import { foesOf } from './sector-crawl/battle.js';
-import { BattleScreen, menuEntries } from './sector-crawl/ui/BattleScreen.js';
+import { menuEntries } from './sector-crawl/ui/battleMenu.js';
+import { BattleScreen } from './sector-crawl/ui/BattleScreen.js';
 import { FRAME_MS, LENGTH } from './sector-crawl/ui/battleStage.js';
 import { Archive, TABS } from './sector-crawl/ui/Archive.js';
 import { Lobby, lobbyItems } from './sector-crawl/ui/Lobby.js';
 import { RunScreen } from './sector-crawl/ui/RunScreen.js';
-import { Summary, payLine } from './sector-crawl/ui/Summary.js';
+import { Summary } from './sector-crawl/ui/Summary.js';
+import { payLine } from './sector-crawl/ui/summaryText.js';
 /** A key held at the moment a run ends must not skip its last screen. */
 const SUMMARY_GUARD_MS = 450;
 /** The enemy picked by hand while it stands, otherwise the first one that can be hurt. */

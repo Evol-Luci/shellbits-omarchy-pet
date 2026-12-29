@@ -76,7 +76,7 @@ function keyOf(table) {
  * none in time, not that there is none.
  */
 export function solve(start, limitMs = Infinity) {
-    const until = performance.now() + limitMs;
+    const until = Date.now() + limitMs;
     const seen = new Set([keyOf(start)]);
     const path = [];
     const stack = [{ table: start, steps: steps(start), next: 0 }];
@@ -91,7 +91,7 @@ export function solve(start, limitMs = Infinity) {
             continue;
         }
         used++;
-        if (used % 64 === 0 && performance.now() > until)
+        if (used % 64 === 0 && Date.now() > until)
             return null;
         const table = copyTable(here.table);
         if (!step.moves.every(move => play(table, move)))

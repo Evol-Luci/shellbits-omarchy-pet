@@ -2,7 +2,7 @@ import { randomBytes } from 'crypto';
 import { SHOP_ITEM_IDS, buyItem } from '../buddy/shop.js';
 import { SPECIES } from '../buddy/types.js';
 import { PHONE_PROTOCOL } from '../phone/protocol.js';
-import { DEVICE_ONLY, mergePhoneSave, settleBonds, shiftClocks } from '../phone/sync.js';
+import { DEVICE_ONLY, mergePhoneSave, settleTogether, shiftClocks } from '../phone/sync.js';
 import { getGlobalConfig, getSaveError, saveGlobalConfig, saveTogether } from '../utils/config.js';
 import { parseSave } from '../utils/configBackup.js';
 import { applyInPlace, clone, isPlainObject } from '../utils/configMerge.js';
@@ -127,7 +127,7 @@ export function syncPhone(phoneId, upload) {
             const merged = mergePhoneSave(base, phone, config, now);
             merged.phoneSyncs = { ...config.phoneSyncs, [phoneId]: id };
             applyInPlace(config, merged);
-            milestone = settleBonds(config);
+            milestone = settleTogether(config);
             if (buy) {
                 bought = buyForPhone(config, buy);
                 // For a phone that never got the answer and asks again

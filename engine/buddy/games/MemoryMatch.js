@@ -4,52 +4,17 @@ import { Box, Text, useInput } from '../../ink.js';
 import { getGlobalConfig } from '../../utils/config.js';
 import { updateHighScore } from '../achievements.js';
 import { GachonBox } from '../components/GachonBox.js';
-import { getAllCompanions } from '../roster.js';
-import { renderFace } from '../sprites.js';
-import { EYES, SPECIES } from '../types.js';
+import { PAIRS, dealFaces } from './memoryBoard.js';
 import { useGameRoom } from '../components/ArcadeViewport.js';
 import { PetPanel } from '../components/PetPanel.js';
-// 4×4 grid of tile pairs (8 pairs = 16 tiles)
-const PAIRS = 8;
 const FACE_WIDTH = 7;
-const FACE_COLORS = ['yellow', 'green', 'cyan', 'magenta', 'red', 'blue', 'white', 'yellow'];
-/**
- * Eight faces that look different from each other: the player's own pets first,
- * then other species.
- */
-export function pickFaces(pets, random = Math.random) {
-    const shuffled = (list) => [...list]
-        .map(value => ({ value, sort: random() }))
-        .sort((a, b) => a.sort - b.sort)
-        .map(entry => entry.value);
-    const others = shuffled(SPECIES).map(species => ({ species, eye: EYES[0] }));
-    // Faces differing only in their eyes would be too hard to tell apart.
-    const shape = (face) => renderFace({ ...face, eye: 'x' });
-    const seen = new Set();
-    const faces = [];
-    for (const pet of [...shuffled(pets), ...others]) {
-        if (faces.length === PAIRS)
-            break;
-        if (seen.has(shape(pet)))
-            continue;
-        seen.add(shape(pet));
-        faces.push({ text: renderFace(pet), color: FACE_COLORS[faces.length] });
-    }
-    return faces;
-}
 function centred(text, width) {
     const space = Math.max(0, width - stringWidth(text));
     const left = Math.floor(space / 2);
     return ' '.repeat(left) + text + ' '.repeat(space - left);
 }
 function makeBoard() {
-    const faces = pickFaces(getAllCompanions());
-    const pairs = [...faces, ...faces];
-    for (let i = pairs.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [pairs[i], pairs[j]] = [pairs[j], pairs[i]];
-    }
-    return pairs.map(face => ({ symbol: face.text, color: face.color, revealed: false, matched: false }));
+    return dealFaces().map(face => ({ symbol: face.text, color: face.color, revealed: false, matched: false }));
 }
 const COLS = 4;
 const ROWS = 4;
@@ -193,7 +158,7 @@ export function MemoryMatch({ onEnd, onMilestone }) {
                             s.newHighScore = true;
                         if (hs.milestoneMsg)
                             onMilestoneRef.current?.(hs.milestoneMsg);
-                        if (s.pairs >= 8) {
+                        if (s.pairs >= PAIRS) {
                             s.boardTransition = true;
                             s.msg = '✓ Board cleared! New round!';
                             nextBoardTimerRef.current = setTimeout(() => {
@@ -252,7 +217,8 @@ export function MemoryMatch({ onEnd, onMilestone }) {
                             React.createElement(Text, { dimColor: true }, "Pairs found: "),
                             React.createElement(Text, { color: "cyan" },
                                 s.pairs,
-                                "/8"))),
+                                "/",
+                                PAIRS))),
                     React.createElement(Box, { marginTop: 1 },
                         React.createElement(Text, { dimColor: true }, "\u2191\u2193\u2190\u2192/WASD | Space Flip | Esc Quit"))),
                 React.createElement(Box, { flexDirection: "column", marginLeft: 2, width: 38, flexShrink: 0 },

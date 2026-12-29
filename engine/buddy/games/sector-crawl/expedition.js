@@ -1,4 +1,5 @@
 import { getGlobalConfig } from '../../../utils/config.js';
+import { clone } from '../../../utils/configMerge.js';
 import { getFriendsOf } from '../../../utils/friendship.js';
 import { hashString } from '../../../utils/rng.js';
 import { collectedPets } from '../../meadow.js';
@@ -33,7 +34,7 @@ export function dailyFor(date = today()) {
 export function startRun(kind, seed) {
     const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const { lore, arcs } = sectorCrawlRecord(getGlobalConfig());
-    const past = structuredClone({ lore, arcs });
+    const past = clone({ lore, arcs });
     const daily = kind === 'daily' ? dailyFor() : undefined;
     return createRun(petSheet(), seed ?? (daily ? `daily:${daily.date}` : id), { id, past, daily });
 }

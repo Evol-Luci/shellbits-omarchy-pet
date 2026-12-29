@@ -2,6 +2,7 @@
 import fs from 'fs';
 import path from 'path';
 import { getAppDir } from '../../utils/paths.js';
+import { solvedPuzzles } from '../sokobanRecord.js';
 export function loadLevels() {
     try {
         return JSON.parse(fs.readFileSync(path.join(getAppDir(), 'sokoban-levels.json'), 'utf-8'));
@@ -47,21 +48,7 @@ export function stepBoard(board, dr, dc) {
 export function isSolved(board) {
     return board.targets.every(t => board.boxes.some(b => b.r === t.r && b.c === t.c));
 }
-/**
- * Best move count per solved puzzle id. Saves from before the puzzle list only
- * know how many levels were cleared in order, so those count as solved with an
- * unknown move count (0). Ids below 201 belong to the first puzzle set, which is
- * gone: they still count for awards, and every puzzle of today starts unsolved.
- */
-export function solvedPuzzles(config) {
-    if (!config.sokobanBest) {
-        config.sokobanBest = {};
-        const cleared = config.highScores?.sokoban || 0;
-        for (let id = 1; id <= cleared; id++)
-            config.sokobanBest[id] = 0;
-    }
-    return config.sokobanBest;
-}
+export { solvedPuzzles };
 /** Books a solved puzzle. */
 export function recordSolve(config, id, moves) {
     const solved = solvedPuzzles(config);

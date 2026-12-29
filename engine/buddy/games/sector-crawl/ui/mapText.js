@@ -1,5 +1,5 @@
-import { ENEMIES } from '../balance.js';
-import { enemyAt, exitReady, inView, me, same } from '../board.js';
+import { ENEMIES, LAST_FLOOR, isBoss } from '../balance.js';
+import { enemyAt, exitReady, inView, interactable, me, same } from '../board.js';
 import { ITEM_NAMES } from '../content.js';
 import { key as tileKey, tileAt } from '../generation.js';
 const TILE_GLYPHS = {
@@ -82,7 +82,26 @@ export function intentText(run, e) {
         default: return e.shielded ? 'shielded' : 'waiting';
     }
 }
-export function describeTile(run, at) {
+export const CAUGHT = 'It is about to catch you! Step away, or walk into it to strike first.';
+/** What the use key would do where the player stands, or '' when there is nothing. */
+export function useHere(run) {
+    const chance = Math.round(me(run).hackChance * 100);
+    switch (interactable(run)?.tile) {
+        case '>': return 'Go deeper. Half your loose shards become safe.';
+        case '^': return run.floor.number === LAST_FLOOR ? 'Go home.' : `Leave now with all ${run.banked + run.atRisk} shards and a bonus.`;
+        case 'T': return `Hack the terminal (${chance}%, one try).`;
+        case 'R': return `Cut the shield relay (${Math.min(100, chance + 10)}%, only while the shield is up).`;
+        case 'trap': return `Disarm the trap (${Math.min(100, chance + 20)}%).`;
+        case '?': return 'Take a closer look.';
+        default: return '';
+    }
+}
+/** The enemies the player knows about, bosses first and then the closest. */
+export function nearby(run) {
+    const far = (e) => (isBoss(e.kind) ? 0 : Math.hypot(e.x - run.player.x, e.y - run.player.y));
+    return run.floor.enemies.filter(e => !e.hidden && (e.awake || inView(run, e))).sort((a, b) => far(a) - far(b));
+}
+export function describeTile(run, at, use = 'press E') {
     const k = tileKey(at.x, at.y);
     if (same(at, run.player))
         return { line: `${run.pet.name}. Doing great.` };
@@ -102,7 +121,7 @@ export function describeTile(run, at) {
     if (item)
         return { line: `${ITEM_NAMES[item.kind]}. Walk over it to pick it up.` };
     if (run.floor.traps.some(t => t.known && same(t, at)))
-        return { line: 'A trap. Walk around it, or stand next to it and press E.' };
+        return { line: `A trap. Walk around it, or stand next to it and ${use}.` };
     return { line: tileLine(run, at) };
 }
 function tileLine(run, at) {

@@ -4,9 +4,7 @@ import { getGlobalConfig } from '../../utils/config.js';
 import { updateHighScore } from '../achievements.js';
 import { GachonBox } from '../components/GachonBox.js';
 import { PetPanel } from '../components/PetPanel.js';
-const COLS = 20;
-const ROWS = 12;
-const MINES = 30;
+import { COLS, MINES, ROWS, SAFE_TILES, newMineField, openTile, toggleFlag } from './mineField.js';
 const TICK_MS = 20;
 const DAS_MS = 150;
 const ARR_MS = 55;
@@ -14,76 +12,6 @@ const UP_KEYS = ['up', 'w'];
 const DOWN_KEYS = ['down', 's'];
 const LEFT_KEYS = ['left', 'a'];
 const RIGHT_KEYS = ['right', 'd'];
-export function recomputeAdjacency(grid) {
-    const rows = grid.length;
-    const cols = grid[0]?.length ?? 0;
-    for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-            if (grid[r][c].mine) {
-                grid[r][c].adj = 0;
-                continue;
-            }
-            let count = 0;
-            for (let dr = -1; dr <= 1; dr++) {
-                for (let dc = -1; dc <= 1; dc++) {
-                    const nr = r + dr;
-                    const nc = c + dc;
-                    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc].mine)
-                        count++;
-                }
-            }
-            grid[r][c].adj = count;
-        }
-    }
-}
-export function makeMineGrid() {
-    const mines = new Set();
-    while (mines.size < MINES)
-        mines.add(Math.floor(Math.random() * COLS * ROWS));
-    const grid = [];
-    for (let r = 0; r < ROWS; r++) {
-        grid.push([]);
-        for (let c = 0; c < COLS; c++) {
-            grid[r].push({ mine: mines.has(r * COLS + c), revealed: false, flagged: false, adj: 0 });
-        }
-    }
-    recomputeAdjacency(grid);
-    return grid;
-}
-/**
- * Ensures the 3x3 zone around the player's first reveal contains zero mines
- * so the opening move always gives a clean, fair start.
- */
-export function ensureSafeFirstClick(grid, safeR, safeC) {
-    const rows = grid.length;
-    const cols = grid[0]?.length ?? 0;
-    const inSafeZone = (r, c) => Math.abs(r - safeR) <= 1 && Math.abs(c - safeC) <= 1;
-    const displaced = [];
-    for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-            if (inSafeZone(r, c) && grid[r][c].mine) {
-                grid[r][c].mine = false;
-                displaced.push([r, c]);
-            }
-        }
-    }
-    if (displaced.length === 0)
-        return;
-    const candidates = [];
-    for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-            if (!inSafeZone(r, c) && !grid[r][c].mine) {
-                candidates.push([r, c]);
-            }
-        }
-    }
-    for (let i = 0; i < displaced.length && candidates.length > 0; i++) {
-        const idx = Math.floor(Math.random() * candidates.length);
-        const [nr, nc] = candidates.splice(idx, 1)[0];
-        grid[nr][nc].mine = true;
-    }
-    recomputeAdjacency(grid);
-}
 const ADJ_COLORS = {
     1: 'blue', 2: 'green', 3: 'red', 4: 'magenta', 5: 'yellow', 6: 'cyan', 7: 'white', 8: 'gray',
 };
@@ -93,15 +21,11 @@ export function MinesweeperGame({ onEnd, onMilestone }) {
     const onMilestoneRef = useRef(onMilestone);
     onMilestoneRef.current = onMilestone;
     const gameState = useRef({
-        grid: makeMineGrid(),
+        ...newMineField(),
         cursor: { r: Math.floor(ROWS / 2), c: Math.floor(COLS / 2) },
-        revealed: 0,
-        moves: 0,
-        flagged: 0,
         gameOver: false,
         won: false,
         newHighScore: false,
-        firstMove: true,
         dasDirX: 0,
         dasDirY: 0,
         dasMsX: 0,
@@ -112,26 +36,7 @@ export function MinesweeperGame({ onEnd, onMilestone }) {
     const endTimerRef = useRef(null);
     const [, setRender] = useState(0);
     const tick = () => setRender(n => n + 1);
-    const reveal = (s, r, c) => {
-        if (r < 0 || r >= ROWS || c < 0 || c >= COLS)
-            return;
-        const cell = s.grid[r][c];
-        if (cell.revealed || cell.flagged)
-            return;
-        cell.revealed = true;
-        s.revealed++;
-        if (cell.adj === 0 && !cell.mine) {
-            for (let dr = -1; dr <= 1; dr++) {
-                for (let dc = -1; dc <= 1; dc++) {
-                    if (dr !== 0 || dc !== 0)
-                        reveal(s, r + dr, c + dc);
-                }
-            }
-        }
-    };
     const triggerLoss = (s) => {
-        s.grid.flat().forEach(c => { if (c.mine)
-            c.revealed = true; });
         s.gameOver = true;
         const hs = updateHighScore('minesweeper', s.revealed);
         if (hs.isNewHighScore)
@@ -141,75 +46,24 @@ export function MinesweeperGame({ onEnd, onMilestone }) {
         tick();
         endTimerRef.current = setTimeout(() => onEndRef.current(false, s.newHighScore, undefined, s.revealed), 1500);
     };
-    const checkWin = (s) => {
-        if (s.revealed >= COLS * ROWS - MINES) {
-            s.won = true;
-            s.gameOver = true;
-            const hs = updateHighScore('minesweeper', s.revealed);
-            if (hs.isNewHighScore)
-                s.newHighScore = true;
-            if (hs.milestoneMsg)
-                onMilestoneRef.current?.(hs.milestoneMsg);
-            tick();
-            endTimerRef.current = setTimeout(() => onEndRef.current(true, s.newHighScore, undefined, s.revealed), 1200);
-            return true;
-        }
-        return false;
+    const triggerWin = (s) => {
+        s.won = true;
+        s.gameOver = true;
+        const hs = updateHighScore('minesweeper', s.revealed);
+        if (hs.isNewHighScore)
+            s.newHighScore = true;
+        if (hs.milestoneMsg)
+            onMilestoneRef.current?.(hs.milestoneMsg);
+        tick();
+        endTimerRef.current = setTimeout(() => onEndRef.current(true, s.newHighScore, undefined, s.revealed), 1200);
     };
     const activateCell = (s) => {
-        const { r, c } = s.cursor;
-        const cell = s.grid[r][c];
-        if (cell.flagged)
-            return;
-        // Classic chording: pressing Reveal on a satisfied revealed number clears unflagged neighbors
-        if (cell.revealed) {
-            if (cell.adj <= 0)
-                return;
-            let adjFlags = 0;
-            const hiddenNeighbors = [];
-            for (let dr = -1; dr <= 1; dr++) {
-                for (let dc = -1; dc <= 1; dc++) {
-                    if (dr === 0 && dc === 0)
-                        continue;
-                    const nr = r + dr;
-                    const nc = c + dc;
-                    if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS)
-                        continue;
-                    const nb = s.grid[nr][nc];
-                    if (nb.flagged)
-                        adjFlags++;
-                    else if (!nb.revealed)
-                        hiddenNeighbors.push([nr, nc]);
-                }
-            }
-            if (adjFlags !== cell.adj || hiddenNeighbors.length === 0)
-                return;
-            s.moves++;
-            for (const [nr, nc] of hiddenNeighbors) {
-                const nb = s.grid[nr][nc];
-                if (nb.mine) {
-                    nb.revealed = true;
-                    triggerLoss(s);
-                    return;
-                }
-                reveal(s, nr, nc);
-            }
-            if (!checkWin(s))
-                tick();
-            return;
-        }
-        if (s.firstMove) {
-            ensureSafeFirstClick(s.grid, r, c);
-            s.firstMove = false;
-        }
-        if (cell.mine) {
-            cell.revealed = true;
+        const result = openTile(s, s.cursor.r, s.cursor.c);
+        if (result === 'lost')
             triggerLoss(s);
-            return;
-        }
-        s.moves++;
-        reveal(s, r, c);
-        if (!checkWin(s))
+        else if (result === 'won')
+            triggerWin(s);
+        else if (result === 'opened')
             tick();
     };
     const heldKeysRef = useHeldKeys({
@@ -267,12 +121,8 @@ export function MinesweeperGame({ onEnd, onMilestone }) {
                 tick();
             }
             else if (lower === 'f') {
-                const cell = s.grid[s.cursor.r][s.cursor.c];
-                if (!cell.revealed) {
-                    cell.flagged = !cell.flagged;
-                    s.flagged += cell.flagged ? 1 : -1;
+                if (toggleFlag(s, s.cursor.r, s.cursor.c))
                     tick();
-                }
             }
             else if (key.return || input === ' ') {
                 activateCell(s);
@@ -415,7 +265,7 @@ export function MinesweeperGame({ onEnd, onMilestone }) {
                             React.createElement(Text, { color: "yellow" },
                                 s.revealed,
                                 " / ",
-                                COLS * ROWS - MINES),
+                                SAFE_TILES),
                             bestScore > 0 && React.createElement(Text, { dimColor: true },
                                 "Best: ",
                                 bestScore)))))),

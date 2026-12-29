@@ -31,7 +31,7 @@ export function settleDeal(deal, table, payNow = false) {
             return;
         const badges = { ...record.badges };
         if (cleared) {
-            const { milestoneMsg } = updateHighScore('solitaire', (config.highScores?.solitaire ?? 0) + 1);
+            const { milestoneMsg } = updateHighScore('solitaire', ++record.totalClears);
             if (milestoneMsg)
                 news.push(milestoneMsg.trim());
             updateHighScoreTime('solitaire', deal.elapsedMs);

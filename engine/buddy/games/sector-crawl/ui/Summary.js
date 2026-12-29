@@ -3,28 +3,19 @@ import { Box, Text } from '../../../../ink.js';
 import { getGlobalConfig } from '../../../../utils/config.js';
 import { PetPose } from '../../../components/PetPanel.js';
 import { nextMedal } from '../../medals.js';
-import { BADGES } from '../../../sectorCrawlRecord.js';
-import { LORE, quip } from '../content.js';
+import { quip } from '../content.js';
 import { hex } from '../engine.js';
 import { outcomeLine } from '../settlement.js';
 import { Card, Frame, count } from './parts.js';
-const HEADINGS = { cleared: 'EXPEDITION COMPLETE', extracted: 'SAFE AT HOME', lost: 'SIGNAL LOST', left: 'HOME EARLY' };
-/** The points and XP of a pay message, which starts with a line about the pet. */
-export const payLine = (reward) => reward.trim().split('\n').at(-1).trim();
+import { HEADINGS, payLine, summaryNews } from './summaryText.js';
 export function Summary({ run, result, companion, line, ready }) {
     const outcome = run.outcome ?? 'left';
     const deep = run.mode === 'endless';
     const out = outcome === 'cleared' || outcome === 'extracted';
     const config = getGlobalConfig();
     const medal = deep ? undefined : nextMedal('sectorcrawl', config.highScores?.sectorcrawl);
-    const titles = result.pages.map(id => LORE.find(p => p.id === id)?.title).filter(Boolean);
     const color = result.best ? 'yellow' : out ? 'green' : 'red';
-    const news = [
-        ...(result.badges.length ? [`★ ${result.badges.length === 1 ? 'Badge' : 'Badges'}: ${result.badges.map(id => BADGES[id].name).join(', ')}`] : []),
-        ...result.milestones,
-        ...(result.memory ? [`${run.pet.name} will remember this: ${result.memory}`] : []),
-        ...(titles.length ? [`${count(titles.length, 'new Codex page')}: ${titles.join(', ')}`] : []),
-    ];
+    const news = summaryNews(run, result);
     return (React.createElement(Frame, null,
         React.createElement(Box, { justifyContent: "center" },
             React.createElement(Card, { title: deep ? 'BACK FROM THE DEEP' : HEADINGS[outcome], color: color, width: 86, height: 23 },
