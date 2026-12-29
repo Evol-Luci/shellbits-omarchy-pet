@@ -11,7 +11,7 @@ import { clone, mergeConfig } from '../utils/configMerge.js';
 /** Each device keeps its own. */
 export const DEVICE_ONLY = [
     'activeCompanionIndex', 'favoritesOnly', 'minimalMode', 'uiColorMode', 'monoAccentColor', 'uiOpacity',
-    'awaySummary', 'lastRecovery', 'phoneSyncs', 'syncedWith',
+    'awaySummary', 'lastRecovery', 'phoneSyncs', 'phoneBought', 'syncedWith',
 ];
 /** Clocks closer than this count as equal: the rest is time on the network. */
 const SAME_CLOCK_MS = 5_000;
@@ -34,7 +34,8 @@ export function shiftClocks(save, by) {
 /**
  * What a phone may spend while the PC is out of reach, so that no two devices
  * spend the same points: what it earned since `base`, without the rewards that
- * happen once, because the PC may have been paid for those too.
+ * happen once, because the PC may have been paid for those too. Anything bigger
+ * is bought by the PC, together with a sync.
  */
 export function spendableAlone(save, base) {
     let points = (save.globalPoints ?? 0) - (base.globalPoints ?? 0);

@@ -17,7 +17,7 @@ import { renderSprite, renderFace, getHatPreview } from '../buddy/sprites.js';
 import { collectedPets } from '../buddy/meadow.js';
 import { buildEffectPreview } from '../buddy/anomalyRewards.js';
 import { careCoverage, careRemaining, selfCareWindowMs } from '../buddy/selfCare.js';
-import { hatProgress, shopCatalog } from './shopCatalog.js';
+import { shopCatalog, wardrobeCatalog } from './shopCatalog.js';
 import { describeCareActions } from '../buddy/careActions.js';
 import { HATS, RARITY_STARS, SPECIES, titleName } from '../buddy/types.js';
 import { buildLockedSpecies, buildNextMilestones, buildSpeciesCatalog, buildStampDetails, buildAchievementsCatalog, } from './catalog.js';
@@ -55,60 +55,6 @@ export const BOOLEAN_PREFS = [
     'overlayVisible', 'notificationsEnabled', 'desktopAwareness', 'weatherAwareness',
     'mediaAwareness', 'appAwareness', 'bootAnimation', 'guideDone',
 ];
-const HAT_DISPLAY_NAMES = {
-    none: 'None',
-    crown: 'Crown',
-    tophat: 'Top Hat',
-    propeller: 'Propeller',
-    halo: 'Halo',
-    wizard: 'Wizard Hat',
-    beanie: 'Beanie',
-    tinyduck: 'Tiny Duck',
-    soul: 'Soul',
-    harddrive: 'Hard Drive',
-    chef: 'Chef Toque',
-    cowboy: 'Cowboy Hat',
-    viking: 'Viking Helm',
-    deerstalker: 'Deerstalker',
-    spacehelmet: 'Space Helmet',
-    pirate: 'Pirate Hat',
-    froggy: 'Froggy Hat',
-    kabuto: 'Kabuto',
-    birthday: 'Birthday Hat',
-    headset: 'Headset',
-    paperboat: 'Paper Boat',
-    thorns: 'Crown of Thorns',
-    mining: 'Mining Helm',
-    catears: 'Cat Ears',
-    glitch: 'Glitch Crown',
-};
-const HAT_UNLOCK_HINTS = {
-    none: 'Default',
-    tophat: 'Mystery Hat Box',
-    halo: 'Mystery Hat Box',
-    wizard: 'Mystery Hat Box',
-    beanie: 'Mystery Hat Box',
-    tinyduck: 'Mystery Hat Box',
-    propeller: 'Avian Trio (collect duck, goose, owl)',
-    crown: 'Gamer or Rhythm Master (Speed Typer 20 / Dance Party 15)',
-    headset: 'Dance Party score 50',
-    viking: 'Parrot Protocol sequence 30',
-    kabuto: 'Parrot Protocol sequence 50',
-    pirate: 'Fleet Commander (15 Packet Armada wins)',
-    harddrive: 'ByteStack (100 total lines cleared)',
-    soul: 'Soulbound (Bond Level 20)',
-    spacehelmet: 'Robot companion Bond Level 20',
-    birthday: 'Companion reaches 365 days of uptime (Bio on)',
-    thorns: 'Death-Cheater (50 deep sleep recoveries)',
-    chef: 'Head Chef (500 feeds)',
-    froggy: 'Neat Freak (100 cleans)',
-    catears: 'Cat Person (500 pets)',
-    mining: 'Mogul (500,000 lifetime pts)',
-    deerstalker: 'Psychologist (all 10 personality traits)',
-    paperboat: 'Sink 100 ships in Packet Armada',
-    cowboy: 'Win 50 Worm Races',
-    glitch: 'Dismiss 10 anomalies',
-};
 export const ARCADE_GAMES = [
     {
         id: 'snack',
@@ -658,14 +604,11 @@ export function buildStateSnapshot(runtime) {
     const globalPoints = config.globalPoints ?? 0;
     const unlockedHats = config.unlockedHats ?? ['none'];
     const shopPayload = shopCatalog(config, companion);
-    const wardrobePayload = HATS.map((hat) => ({
+    const wardrobePayload = wardrobeCatalog(config, companion).map(({ id: hat, hint, ...entry }) => ({
         id: hat,
-        name: HAT_DISPLAY_NAMES[hat] ?? hat,
-        unlocked: unlockedHats.includes(hat),
-        equipped: companion ? (companion.hat ?? 'none') === hat : hat === 'none',
-        description: HAT_UNLOCK_HINTS[hat] ?? 'Mystery Hat Box',
-        unlockHint: HAT_UNLOCK_HINTS[hat] ?? 'Mystery Hat Box',
-        progress: unlockedHats.includes(hat) ? null : hatProgress(hat, config),
+        ...entry,
+        description: hint,
+        unlockHint: hint,
         previewLines: getHatPreview(hat),
         mountedPreview: companion ? renderSprite({ ...companion, hat }, 0) : getHatPreview(hat),
     }));

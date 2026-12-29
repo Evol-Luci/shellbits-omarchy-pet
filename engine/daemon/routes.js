@@ -1,10 +1,9 @@
-import { randomUUID } from 'crypto';
 import { getGlobalConfig, getSaveError, saveGlobalConfig, reloadGlobalConfig, restoreBackup } from '../utils/config.js';
 import { listBackups } from '../utils/configBackup.js';
 import { getCompanion, getAllCompanions, cycleCompanion, renameBuddy, toggleFavorite, toggleFavoritesOnly, toggleTamagotchiMode, } from '../buddy/roster.js';
 import { feedBuddy, petBuddy, cleanBuddy, healBuddy } from '../buddy/interactions.js';
 import { callFromMeadow, sendToMeadow } from '../buddy/meadow.js';
-import { buyEgg, buyHatBox, setBuddyHat } from '../buddy/shop.js';
+import { buyEgg, buyHatBox, hatchNextEgg, setBuddyHat } from '../buddy/shop.js';
 import { hatchNewCompanion } from '../buddy/generation.js';
 import { processChatReward } from '../buddy/rewards.js';
 import { applyAnomalyEffects } from '../buddy/anomalyRewards.js';
@@ -559,7 +558,8 @@ export function createApiHandler(runtime, sseHub, phone) {
                         return;
                     }
                     const itemType = type;
-                    const result = buyEgg(itemType);
+                    const autoHatch = body.autoHatch !== false;
+                    const result = buyEgg(itemType, !autoHatch);
                     if (!result.success) {
                         setReaction(runtime, result.msg, false);
                         const snapshot = buildStateSnapshot(runtime);
@@ -568,7 +568,6 @@ export function createApiHandler(runtime, sseHub, phone) {
                         return;
                     }
                     if (isEggType(itemType)) {
-                        const autoHatch = body.autoHatch !== false;
                         if (autoHatch) {
                             const { companion: hatched, milestoneMsg } = hatchNewCompanion(itemType);
                             if (milestoneMsg)
@@ -592,11 +591,8 @@ export function createApiHandler(runtime, sseHub, phone) {
                             return;
                         }
                         else {
-                            const cfg = getGlobalConfig();
-                            cfg.pendingEggs = [...(cfg.pendingEggs ?? []), { id: `egg_${randomUUID()}`, type: itemType }];
-                            saveGlobalConfig(cfg);
                             // Eggs hatch in the order they were bought
-                            const nextEgg = getPendingEgg(cfg) ?? itemType;
+                            const nextEgg = getPendingEgg(getGlobalConfig()) ?? itemType;
                             setReaction(runtime, result.msg, false);
                             const snapshot = buildStateSnapshot(runtime);
                             sseHub.broadcastState();
@@ -619,29 +615,18 @@ export function createApiHandler(runtime, sseHub, phone) {
                 case '/api/shop/hatch': {
                     const cfg = getGlobalConfig();
                     const hasAnyCompanion = (cfg.companions?.length ?? 0) > 0;
-                    let eggToHatch;
-                    let eggId;
-                    if (!hasAnyCompanion) {
-                        // Only the free starter Mystery Egg is allowed without a prior paid purchase
-                        const reqType = body.type ?? 'mystery';
-                        if (reqType !== 'mystery') {
-                            sendJson(res, 403, { ok: false, msg: 'Starter hatch must be a Mystery Egg', state: buildStateSnapshot(runtime) });
-                            return;
-                        }
-                        eggToHatch = 'mystery';
+                    // Only the free starter Mystery Egg is allowed without a prior paid purchase
+                    if (!hasAnyCompanion && (body.type ?? 'mystery') !== 'mystery') {
+                        sendJson(res, 403, { ok: false, msg: 'Starter hatch must be a Mystery Egg', state: buildStateSnapshot(runtime) });
+                        return;
                     }
-                    else if (getPendingEgg(cfg)) {
-                        // Consume strictly the paid pending egg (ignore any forged body.type)
-                        eggToHatch = getPendingEgg(cfg);
-                        eggId = cfg.pendingEggs[0].id;
-                        // Saved together with the new pet by hatchNewCompanion
-                        cfg.pendingEggs = cfg.pendingEggs.slice(1);
-                    }
-                    else {
+                    // Otherwise strictly the paid pending egg (ignore any forged body.type)
+                    const result = hasAnyCompanion ? hatchNextEgg() : hatchNewCompanion('mystery');
+                    if (!result) {
                         sendJson(res, 403, { ok: false, msg: 'Purchase an egg in the Shop first!', state: buildStateSnapshot(runtime) });
                         return;
                     }
-                    const { companion: hatched, milestoneMsg } = hatchNewCompanion(eggToHatch, eggId);
+                    const { companion: hatched, milestoneMsg } = result;
                     if (milestoneMsg)
                         enqueueMilestone(runtime, sseHub, milestoneMsg);
                     const msg = `Hatched ${hatched.name} (${hatched.rarity} ${hatched.species})!`;

@@ -1,4 +1,5 @@
 import { randomBytes } from 'crypto';
+import { SHOP_ITEM_IDS, buyItem } from '../buddy/shop.js';
 import { SPECIES } from '../buddy/types.js';
 import { PHONE_PROTOCOL } from '../phone/protocol.js';
 import { DEVICE_ONLY, mergePhoneSave, settleBonds, shiftClocks } from '../phone/sync.js';
@@ -60,6 +61,17 @@ function answerNow() {
         delete save[key];
     return { ok: true, protocol: PHONE_PROTOCOL, now: Date.now(), save };
 }
+/** Buys for the pet on the phone's screen, and leaves the PC's own on screen here. */
+function buyForPhone(config, buy) {
+    const shown = config.companions[config.activeCompanionIndex]?.id;
+    const show = (id) => { config.activeCompanionIndex = Math.max(0, config.companions.findIndex((pet) => pet.id === id)); };
+    if (!config.companions.some((pet) => pet.id === buy.petId))
+        return { ok: false, msg: 'That pet is not at home any more.' };
+    show(buy.petId);
+    const { success, msg } = buyItem(buy.item);
+    show(shown);
+    return { ok: success, msg };
+}
 /** The whole save, for a phone that has none of this PC's yet. */
 export function saveForPhone() {
     const { saved } = saveTogether(() => {
@@ -86,8 +98,12 @@ export function syncPhone(phoneId, upload) {
     const phone = readPhoneSave(upload.save);
     if (!base || !phone)
         return { error: 'bad-save' };
+    const buy = upload.buy;
+    if (buy !== undefined && !(isPlainObject(buy) && SHOP_ITEM_IDS.includes(buy.item) && typeof buy.petId === 'string'))
+        return { error: 'bad-save' };
     let refused = null;
     let milestone = '';
+    let bought;
     try {
         const { saved } = saveTogether(() => {
             const config = getGlobalConfig();
@@ -95,8 +111,12 @@ export function syncPhone(phoneId, upload) {
                 refused = 'other-save';
                 return;
             }
-            if (config.phoneSyncs?.[phoneId] === id)
+            if (config.phoneSyncs?.[phoneId] === id) {
+                const last = config.phoneBought?.[phoneId];
+                if (last?.id === id)
+                    bought = { ok: last.ok, msg: last.msg };
                 return;
+            }
             if (![base, phone].every((save) => sameShape(save, config) && samePets(save, config))) {
                 refused = 'bad-save';
                 return;
@@ -108,6 +128,11 @@ export function syncPhone(phoneId, upload) {
             merged.phoneSyncs = { ...config.phoneSyncs, [phoneId]: id };
             applyInPlace(config, merged);
             milestone = settleBonds(config);
+            if (buy) {
+                bought = buyForPhone(config, buy);
+                // For a phone that never got the answer and asks again
+                config.phoneBought = { ...config.phoneBought, [phoneId]: { id, ...bought } };
+            }
             saveGlobalConfig(config);
         });
         if (refused)
@@ -119,7 +144,7 @@ export function syncPhone(phoneId, upload) {
         console.error('[Phone] Sync failed, nothing was changed:', err);
         return { error: 'failed' };
     }
-    return { answer: answerNow(), milestone };
+    return { answer: { ...answerNow(), ...(bought && { bought }) }, milestone };
 }
 /** A removed phone leaves nothing behind in the save. */
 export function forgetPhone(phoneId) {
@@ -127,5 +152,6 @@ export function forgetPhone(phoneId) {
     if (config.phoneSyncs?.[phoneId] === undefined)
         return;
     delete config.phoneSyncs[phoneId];
+    delete config.phoneBought?.[phoneId];
     saveGlobalConfig(config);
 }

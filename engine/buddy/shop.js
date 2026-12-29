@@ -1,5 +1,6 @@
 import { getGlobalConfig, saveGlobalConfig } from '../utils/config.js';
 import { SHOP_HATS } from './types.js';
+import { hatchNewCompanion } from './generation.js';
 import { payOnce } from './points.js';
 import { getCompanion } from './roster.js';
 import { AUTO_FEEDER_COST, AUTO_FEEDER_MS, CRON_CARETAKER_COST, CRON_CARETAKER_MS, CRON_CARETAKER_MIN_PETS, SANITATION_COST, SANITATION_MIN_PETS, SANITATION_MIN_BOND, CARE_ITEM_MAX_MS, extendCover, } from './selfCare.js';
@@ -79,7 +80,27 @@ export function buyCareItem(type, now = Date.now()) {
     saveGlobalConfig(config);
     return { success: true, msg: `Auto-Feeder Daemon running! ${companion.name} is looked after for ${formatHours(companion.caretakerUntil - now)}. 🍱` };
 }
-export function buyEgg(type = 'mystery') {
+const EGGS = ['mystery', 'prism', 'ancient', 'moth', 'diamond'];
+export const SHOP_ITEM_IDS = [...EGGS, 'arcade-pack', 'golden-ram', ...CARE_ITEM_TYPES, 'hat-box'];
+/** Buys anything in the shop for the pet on screen. Eggs wait in the save until hatchNextEgg(). */
+export const buyItem = (id) => (id === 'hat-box' ? buyHatBox() : buyEgg(id, true));
+/** The oldest paid egg that waits to hatch. */
+export function nextEgg(config) {
+    const egg = config?.pendingEggs?.[0];
+    return EGGS.includes(egg?.type) ? egg : undefined;
+}
+/** Hatches the oldest paid egg. The egg leaves the save together with the new pet's arrival. */
+export function hatchNextEgg() {
+    const config = getGlobalConfig();
+    const egg = nextEgg(config);
+    if (!egg)
+        return null;
+    config.pendingEggs = config.pendingEggs.slice(1);
+    return hatchNewCompanion(egg.type, egg.id);
+}
+const eggId = () => `egg_${Date.now().toString(36)}_${[1, 2].map(() => Math.random().toString(36).slice(2, 12)).join('')}`;
+/** `keep` puts a bought egg in the save, paid for in the same write. Otherwise the caller hatches it. */
+export function buyEgg(type = 'mystery', keep = false) {
     if (CARE_ITEM_TYPES.includes(type))
         return buyCareItem(type);
     const config = getGlobalConfig();
@@ -122,6 +143,8 @@ export function buyEgg(type = 'mystery') {
     if ((config.globalPoints || 0) < cost)
         return { success: false, msg: `You need ${cost} points! (Balance: ${config.globalPoints})` };
     config.globalPoints -= cost;
+    if (keep)
+        config.pendingEggs = [...(config.pendingEggs ?? []), { id: eggId(), type }];
     saveGlobalConfig(config);
     return { success: true, msg: `${type.toUpperCase()} EGG purchased! 🥚` };
 }

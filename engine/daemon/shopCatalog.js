@@ -2,7 +2,7 @@ import { BASIC_POOL, DIAMOND_POOL, SPECIALTY_POOL } from '../buddy/generation.js
 import { collectedPets } from '../buddy/meadow.js';
 import { AUTO_FEEDER_COST, CRON_CARETAKER_COST, CRON_CARETAKER_MIN_PETS, SANITATION_COST, SANITATION_MIN_BOND, SANITATION_MIN_PETS, careRemaining, } from '../buddy/selfCare.js';
 import { GOLDEN_RAM_LEVEL, careItemBlock, isCronCaretakerUnlocked, isSanitationUnlocked } from '../buddy/shop.js';
-import { RARITIES, RARITY_WEIGHTS, SHOP_HATS } from '../buddy/types.js';
+import { RARITIES, RARITY_WEIGHTS, HATS, SHOP_HATS } from '../buddy/types.js';
 /** From this price, or half of what the player owns, a purchase asks twice. */
 export const CONFIRM_COST = 5000;
 function percent(share) {
@@ -181,4 +181,70 @@ export function hatProgress(hat, config) {
     };
     const pair = counters[hat];
     return pair ? { cur: Math.min(pair[0], pair[1]), max: pair[1] } : null;
+}
+const HAT_DISPLAY_NAMES = {
+    none: 'None',
+    crown: 'Crown',
+    tophat: 'Top Hat',
+    propeller: 'Propeller',
+    halo: 'Halo',
+    wizard: 'Wizard Hat',
+    beanie: 'Beanie',
+    tinyduck: 'Tiny Duck',
+    soul: 'Soul',
+    harddrive: 'Hard Drive',
+    chef: 'Chef Toque',
+    cowboy: 'Cowboy Hat',
+    viking: 'Viking Helm',
+    deerstalker: 'Deerstalker',
+    spacehelmet: 'Space Helmet',
+    pirate: 'Pirate Hat',
+    froggy: 'Froggy Hat',
+    kabuto: 'Kabuto',
+    birthday: 'Birthday Hat',
+    headset: 'Headset',
+    paperboat: 'Paper Boat',
+    thorns: 'Crown of Thorns',
+    mining: 'Mining Helm',
+    catears: 'Cat Ears',
+    glitch: 'Glitch Crown',
+};
+const HAT_UNLOCK_HINTS = {
+    none: 'Default',
+    tophat: 'Mystery Hat Box',
+    halo: 'Mystery Hat Box',
+    wizard: 'Mystery Hat Box',
+    beanie: 'Mystery Hat Box',
+    tinyduck: 'Mystery Hat Box',
+    propeller: 'Avian Trio (collect duck, goose, owl)',
+    crown: 'Gamer or Rhythm Master (Speed Typer 20 / Dance Party 15)',
+    headset: 'Dance Party score 50',
+    viking: 'Parrot Protocol sequence 30',
+    kabuto: 'Parrot Protocol sequence 50',
+    pirate: 'Fleet Commander (15 Packet Armada wins)',
+    harddrive: 'ByteStack (100 total lines cleared)',
+    soul: 'Soulbound (Bond Level 20)',
+    spacehelmet: 'Robot companion Bond Level 20',
+    birthday: 'Companion reaches 365 days of uptime (Bio on)',
+    thorns: 'Death-Cheater (50 deep sleep recoveries)',
+    chef: 'Head Chef (500 feeds)',
+    froggy: 'Neat Freak (100 cleans)',
+    catears: 'Cat Person (500 pets)',
+    mining: 'Mogul (500,000 lifetime pts)',
+    deerstalker: 'Psychologist (all 10 personality traits)',
+    paperboat: 'Sink 100 ships in Packet Armada',
+    cowboy: 'Win 50 Worm Races',
+    glitch: 'Dismiss 10 anomalies',
+};
+/** Every hat, with how to get the ones that are not here yet. */
+export function wardrobeCatalog(config, companion) {
+    const owned = config.unlockedHats ?? ['none'];
+    return HATS.map((id) => ({
+        id,
+        name: HAT_DISPLAY_NAMES[id],
+        unlocked: owned.includes(id),
+        equipped: (companion?.hat ?? 'none') === id,
+        hint: HAT_UNLOCK_HINTS[id],
+        progress: owned.includes(id) ? null : hatProgress(id, config),
+    }));
 }
