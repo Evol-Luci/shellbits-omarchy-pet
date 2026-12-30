@@ -5,8 +5,7 @@ import { updateHighScore } from '../achievements.js';
 import { GachonBox } from '../components/GachonBox.js';
 import { useGameRoom } from '../components/ArcadeViewport.js';
 import { PetPanel } from '../components/PetPanel.js';
-const LABELS = ['↑', '↓', '←', '→'];
-const COLORS = ['cyan', 'green', 'yellow', 'magenta'];
+import { DARK_MS, LIT_MS, NEXT_ROUND_MS, PARROT_COLORS, PARROT_LABELS, PRESS_MS, SHOW_DELAY_MS, addStep, answer, newParrotRun } from './parrotSong.js';
 /** A pad three rows tall when there is room, one otherwise. */
 function padArt(label, big) {
     return big ? `         \n    ${label}    \n         ` : `  ${label}  `;
@@ -19,11 +18,8 @@ export function ParrotProtocol({ onEnd, onMilestone }) {
     const room = useGameRoom();
     const big = room.rows >= 24 && room.columns >= 94;
     const gameState = useRef({
-        sequence: [],
-        playerPos: 0,
+        ...newParrotRun(),
         phase: 'show',
-        showIdx: -1,
-        score: 0,
         newHighScore: false,
         flashIdx: -1,
         gameOver: false,
@@ -44,14 +40,6 @@ export function ParrotProtocol({ onEnd, onMilestone }) {
         if (endTimerRef.current)
             clearTimeout(endTimerRef.current);
     };
-    const addStep = () => {
-        const s = gameState.current;
-        s.sequence.push(Math.floor(Math.random() * 4));
-        s.playerPos = 0;
-        s.phase = 'show';
-        s.showIdx = -1;
-        s.flashIdx = -1;
-    };
     const runPlayback = () => {
         const s = gameState.current;
         let i = 0;
@@ -65,7 +53,6 @@ export function ParrotProtocol({ onEnd, onMilestone }) {
                 return;
             }
             s.flashIdx = s.sequence[i];
-            s.showIdx = i;
             tick();
             i++;
             playbackRef.current = setTimeout(() => {
@@ -73,13 +60,12 @@ export function ParrotProtocol({ onEnd, onMilestone }) {
                     return;
                 s.flashIdx = -1;
                 tick();
-                playbackRef.current = setTimeout(next, 230);
-            }, 540);
+                playbackRef.current = setTimeout(next, DARK_MS);
+            }, LIT_MS);
         };
-        playbackRef.current = setTimeout(next, 350);
+        playbackRef.current = setTimeout(next, SHOW_DELAY_MS);
     };
     useEffect(() => {
-        addStep();
         runPlayback();
         return () => clearAllTimers();
     }, []);
@@ -117,20 +103,18 @@ export function ParrotProtocol({ onEnd, onMilestone }) {
             pressed = 3;
         if (pressed === null)
             return;
-        const expected = s.sequence[s.playerPos];
-        if (pressed === expected) {
-            s.playerPos++;
+        const heard = answer(s, pressed);
+        if (heard !== 'wrong') {
             s.flashIdx = pressed;
             if (flashTimerRef.current)
                 clearTimeout(flashTimerRef.current);
             flashTimerRef.current = setTimeout(() => {
                 s.flashIdx = -1;
                 tick();
-            }, 240);
-            if (s.playerPos >= s.sequence.length) {
+            }, PRESS_MS);
+            if (heard === 'round') {
                 // Lock input immediately during transition so extra presses cannot cause a false miss
                 s.phase = 'between';
-                s.score = s.sequence.length;
                 const hs = updateHighScore('simon', s.score);
                 if (hs.isNewHighScore)
                     s.newHighScore = true;
@@ -139,16 +123,17 @@ export function ParrotProtocol({ onEnd, onMilestone }) {
                 nextRoundTimerRef.current = setTimeout(() => {
                     if (s.gameOver)
                         return;
-                    addStep();
+                    addStep(s);
+                    s.phase = 'show';
+                    s.flashIdx = -1;
                     tick();
                     runPlayback();
-                }, 550);
+                }, NEXT_ROUND_MS);
             }
         }
         else {
             s.gameOver = true;
             s.phase = 'gameover';
-            s.score = s.sequence.length - 1;
             const hs = updateHighScore('simon', s.score);
             if (hs.isNewHighScore)
                 s.newHighScore = true;
@@ -162,8 +147,8 @@ export function ParrotProtocol({ onEnd, onMilestone }) {
     const bestScore = getGlobalConfig().highScores?.simon || 0;
     const renderPad = (dir) => {
         const active = s.flashIdx === dir;
-        return (React.createElement(Box, { key: dir, borderStyle: active ? 'double' : 'round', borderColor: active ? COLORS[dir] : 'gray', paddingX: big ? 1 : 0 },
-            React.createElement(Text, { bold: true, inverse: active, color: active ? COLORS[dir] : 'gray' }, padArt(LABELS[dir], big))));
+        return (React.createElement(Box, { key: dir, borderStyle: active ? 'double' : 'round', borderColor: active ? PARROT_COLORS[dir] : 'gray', paddingX: big ? 1 : 0 },
+            React.createElement(Text, { bold: true, inverse: active, color: active ? PARROT_COLORS[dir] : 'gray' }, padArt(PARROT_LABELS[dir], big))));
     };
     return (React.createElement(Box, { flexDirection: "column", flexGrow: 1 },
         React.createElement(Box, { flexGrow: 1 }),

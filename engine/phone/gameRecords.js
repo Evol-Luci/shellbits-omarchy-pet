@@ -3,7 +3,7 @@
  * save (utils/configMerge.ts) keeps the higher of two scores, which is wrong
  * for wins that were counted on both, and it cannot join lists without ids.
  */
-import { updateHighScore } from '../buddy/achievements.js';
+import { checkBytestackProgress, updateHighScore } from '../buddy/achievements.js';
 import { sectorCrawlRecord } from '../buddy/sectorCrawlRecord.js';
 import { solitaireRecord } from '../buddy/solitaireRecord.js';
 import { solvedPuzzles } from '../buddy/sokobanRecord.js';
@@ -90,5 +90,5 @@ export function settleCounts(save) {
         updateHighScore('sokoban', save.sokobanBest ? Object.keys(save.sokobanBest).length : 0),
         updateHighScore('solitaire', solitaireRecord(save).totalClears),
         ...WIN_COUNTS.map((game) => updateHighScore(game, winsOf(save, game))),
-    ].map((result) => result.milestoneMsg).join('');
+    ].map((result) => result.milestoneMsg).join('') + checkBytestackProgress();
 }

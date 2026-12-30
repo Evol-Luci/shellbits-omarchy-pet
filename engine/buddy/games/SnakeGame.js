@@ -5,36 +5,13 @@ import { updateHighScore } from '../achievements.js';
 import { GachonBox } from '../components/GachonBox.js';
 import { useGameRoom, usePauseWhenHidden } from '../components/ArcadeViewport.js';
 import { PetPanel } from '../components/PetPanel.js';
+import { crawl, enqueueSnakeDirection, newSnakeRun, snakeStepMs } from './snakeMoves.js';
 /** Field size that fits the window: 22x14 in a small one, up to 32x20. */
 export function snakeField(room) {
     return {
         w: Math.max(22, Math.min(32, Math.floor((room.columns - 40) / 2))),
         h: Math.max(14, Math.min(20, room.rows - 7)),
     };
-}
-const MAX_TURN_QUEUE = 2;
-const OPPOSITE_DIR = {
-    up: 'down',
-    down: 'up',
-    left: 'right',
-    right: 'left',
-};
-/**
- * Buffers up to 2 crisp upcoming turns while discarding duplicate repeats
- * and illegal 180-degree reversals relative to the last planned heading.
- */
-export function enqueueSnakeDirection(queue, currentDir, nextDir) {
-    const lastPlanned = queue.length > 0 ? queue[queue.length - 1] : currentDir;
-    if (nextDir === lastPlanned || nextDir === OPPOSITE_DIR[lastPlanned]) {
-        return queue;
-    }
-    if (queue.length >= MAX_TURN_QUEUE) {
-        // Replace the second buffered turn so rapid corrections feel responsive
-        const updated = [...queue];
-        updated[MAX_TURN_QUEUE - 1] = nextDir;
-        return updated;
-    }
-    return [...queue, nextDir];
 }
 export function SnakeGame({ onEnd, onMilestone }) {
     const onEndRef = useRef(onEnd);
@@ -44,30 +21,13 @@ export function SnakeGame({ onEnd, onMilestone }) {
     const { w: W, h: H } = snakeField(useGameRoom());
     const boxWidth = W * 2 + 8;
     const gameState = useRef({
-        snake: [{ x: 10, y: 6 }, { x: 9, y: 6 }, { x: 8, y: 6 }],
-        dir: 'right',
-        food: { x: 15, y: 4 },
-        score: 0,
+        ...newSnakeRun(),
         paused: false,
         gameOver: false,
         newHighScore: false,
     });
-    const dirQueue = useRef([]);
     const endTimerRef = useRef(null);
     const [, setRender] = useState(0);
-    const randomFood = (snake) => {
-        const empties = [];
-        for (let y = 0; y < H; y++) {
-            for (let x = 0; x < W; x++) {
-                if (!snake.some(seg => seg.x === x && seg.y === y)) {
-                    empties.push({ x, y });
-                }
-            }
-        }
-        if (empties.length === 0)
-            return { x: 0, y: 0 };
-        return empties[Math.floor(Math.random() * empties.length)];
-    };
     useEffect(() => {
         let timer;
         const tick = () => {
@@ -75,65 +35,25 @@ export function SnakeGame({ onEnd, onMilestone }) {
             if (s.gameOver)
                 return;
             if (!s.paused) {
-                if (dirQueue.current.length > 0) {
-                    const next = dirQueue.current.shift();
-                    if (OPPOSITE_DIR[next] !== s.dir)
-                        s.dir = next;
-                }
-                const head = s.snake[0];
-                const newHead = { ...head };
-                if (s.dir === 'up')
-                    newHead.y--;
-                if (s.dir === 'down')
-                    newHead.y++;
-                if (s.dir === 'left')
-                    newHead.x--;
-                if (s.dir === 'right')
-                    newHead.x++;
-                // Wall collision
-                if (newHead.x < 0 || newHead.x >= W || newHead.y < 0 || newHead.y >= H) {
-                    s.gameOver = true;
+                const step = crawl(s, W, H);
+                if (step !== 'moved') {
                     const hs = updateHighScore('snake', s.score);
                     if (hs.isNewHighScore)
                         s.newHighScore = true;
                     if (hs.milestoneMsg)
                         onMilestoneRef.current?.(hs.milestoneMsg);
+                }
+                if (step === 'crashed') {
+                    s.gameOver = true;
                     setRender(n => n + 1);
                     endTimerRef.current = setTimeout(() => onEndRef.current(s.score >= 10, s.newHighScore, undefined, s.score), 1200);
                     return;
-                }
-                const willEat = newHead.x === s.food.x && newHead.y === s.food.y;
-                // Vacating tail cell is legal to move into when not growing
-                const bodyToCheck = willEat ? s.snake : s.snake.slice(0, -1);
-                if (bodyToCheck.some(p => p.x === newHead.x && p.y === newHead.y)) {
-                    s.gameOver = true;
-                    const hs = updateHighScore('snake', s.score);
-                    if (hs.isNewHighScore)
-                        s.newHighScore = true;
-                    if (hs.milestoneMsg)
-                        onMilestoneRef.current?.(hs.milestoneMsg);
-                    setRender(n => n + 1);
-                    endTimerRef.current = setTimeout(() => onEndRef.current(s.score >= 10, s.newHighScore, undefined, s.score), 1200);
-                    return;
-                }
-                s.snake.unshift(newHead);
-                if (willEat) {
-                    s.score++;
-                    const hs = updateHighScore('snake', s.score);
-                    if (hs.isNewHighScore)
-                        s.newHighScore = true;
-                    if (hs.milestoneMsg)
-                        onMilestoneRef.current?.(hs.milestoneMsg);
-                    s.food = randomFood(s.snake);
-                }
-                else {
-                    s.snake.pop();
                 }
                 setRender(n => n + 1);
             }
-            timer = setTimeout(tick, Math.max(80, 200 - s.score * 5));
+            timer = setTimeout(tick, snakeStepMs(s.score));
         };
-        timer = setTimeout(tick, 200);
+        timer = setTimeout(tick, snakeStepMs(0));
         return () => {
             clearTimeout(timer);
             if (endTimerRef.current)
@@ -169,7 +89,7 @@ export function SnakeGame({ onEnd, onMilestone }) {
         if (key.rightArrow || lower === 'd')
             nextDir = 'right';
         if (nextDir) {
-            dirQueue.current = enqueueSnakeDirection(dirQueue.current, s.dir, nextDir);
+            s.turns = enqueueSnakeDirection(s.turns, s.dir, nextDir);
         }
     }, { ignoreRepeats: true });
     usePauseWhenHidden(() => {
