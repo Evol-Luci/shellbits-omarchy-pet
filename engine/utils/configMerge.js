@@ -13,7 +13,7 @@ const ADDITIVE = /^(total[A-Z]|globalPoints$|lifetimePoints$|bondXP$|hunger$|hap
 /** Additive stats that live on a 0-100 scale. */
 const PERCENT = /^(hunger|happiness|health)$/;
 /** Clocks and levels: the furthest along wins. */
-const LATEST = /(At|Until|Update|Level|Tier|Milestone|Ms|Count)$/;
+const LATEST = /(At|Until|Update|Level|Tier|Milestone|Ms|Count)$|^bestBetWinStreak$/;
 export function isPlainObject(v) {
     return typeof v === 'object' && v !== null && !Array.isArray(v);
 }

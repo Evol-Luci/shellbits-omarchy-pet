@@ -1064,6 +1064,29 @@ export function checkEventStamp(config) {
     return msg;
 }
 // ─── worm bet milestones ───────────────────────────────────────────────────────
+/** Awards for how many bets there were. Also for a total that the phone and the PC reached together. */
+export function checkWormBetCounts(config) {
+    let msg = '';
+    if ((config.totalBetsPlaced || 0) >= 10 && !hasTitle(config, 'Gambler')) {
+        giveTitle(config, 'Gambler');
+        givePoints(config, 300, 'title:Gambler');
+        msg += '🎲 GAMBLER! 10 bets placed! +300 pts! ';
+        msg += unlockGame(config, 'blackjack', 'Blackjack');
+    }
+    if ((config.totalBetsPlaced || 0) >= 50 && !hasTitle(config, 'Track Regular')) {
+        giveTitle(config, 'Track Regular');
+        givePoints(config, 1500, 'title:Track Regular');
+        msg += '🏇 TRACK REGULAR! 50 bets! +1,500 pts! ';
+        msg += unlockGame(config, 'battleship', 'Packet Armada');
+        msg += checkArcadeMaster(config);
+    }
+    if ((config.totalBetsPlaced || 0) >= 100 && !hasTitle(config, 'Whale')) {
+        giveTitle(config, 'Whale');
+        givePoints(config, 3000, 'title:Whale');
+        msg += '🐋 WHALE! 100 bets placed! +3,000 pts! Payout bonus unlocked! ';
+    }
+    return msg;
+}
 export function checkWormBetMilestones(config, won, payout) {
     let msg = '';
     config.totalBetsPlaced = (config.totalBetsPlaced || 0) + 1;
@@ -1084,25 +1107,7 @@ export function checkWormBetMilestones(config, won, payout) {
         givePoints(config, 100, 'bet:first');
         msg += '🩸 First Blood! First bet placed! +100 pts! ';
     }
-    // Volume tiers
-    if (config.totalBetsPlaced === 10 && !hasTitle(config, 'Gambler')) {
-        giveTitle(config, 'Gambler');
-        givePoints(config, 300, 'title:Gambler');
-        msg += '🎲 GAMBLER! 10 bets placed! +300 pts! ';
-        msg += unlockGame(config, 'blackjack', 'Blackjack');
-    }
-    if (config.totalBetsPlaced === 50 && !hasTitle(config, 'Track Regular')) {
-        giveTitle(config, 'Track Regular');
-        givePoints(config, 1500, 'title:Track Regular');
-        msg += '🏇 TRACK REGULAR! 50 bets! +1,500 pts! ';
-        msg += unlockGame(config, 'battleship', 'Packet Armada');
-        msg += checkArcadeMaster(config);
-    }
-    if (config.totalBetsPlaced === 100 && !hasTitle(config, 'Whale')) {
-        giveTitle(config, 'Whale');
-        givePoints(config, 3000, 'title:Whale');
-        msg += '🐋 WHALE! 100 bets placed! +3,000 pts! Payout bonus unlocked! ';
-    }
+    msg += checkWormBetCounts(config);
     // Win streaks
     const streak = config.wormWinStreak || 0;
     if (streak === 3 && !hasTitle(config, 'Hot Streak')) {

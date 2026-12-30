@@ -12,7 +12,7 @@ import { mergeGameRecords, openPuzzleLists, settleCounts } from './gameRecords.j
 /** Each device keeps its own. */
 export const DEVICE_ONLY = [
     'activeCompanionIndex', 'favoritesOnly', 'minimalMode', 'uiColorMode', 'monoAccentColor', 'uiOpacity',
-    'awaySummary', 'lastRecovery', 'phoneSyncs', 'phoneBought', 'syncedWith', 'phoneTable',
+    'awaySummary', 'lastRecovery', 'phoneSyncs', 'phoneBought', 'syncedWith', 'phoneTable', 'phoneTrack',
 ];
 /** Clocks closer than this count as equal: the rest is time on the network. */
 const SAME_CLOCK_MS = 5_000;

@@ -1,7 +1,7 @@
 import http from 'http';
 import path from 'path';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto';
-import { chatWithBuddy } from '../ai/ollama.js';
+import { chatWithBuddy, sayInCharacter } from '../ai/ollama.js';
 import { getAllCompanions, getCompanion } from '../buddy/roster.js';
 import { processChatReward } from '../buddy/rewards.js';
 import { addFact, factFromMessage } from '../utils/chat-log.js';
@@ -14,7 +14,7 @@ import { PHONE_PROTOCOL } from '../phone/protocol.js';
 /**
  * The phone door: a second port, also on 127.0.0.1 only, that `tailscale serve`
  * can pass a phone's requests to. It is closed until a phone is paired, knows
- * five routes, and every phone has a key of its own. The panel's port and its
+ * six routes, and every phone has a key of its own. The panel's port and its
  * key are never involved.
  */
 const DEFAULT_PORT = 40441;
@@ -25,6 +25,8 @@ const MAX_BODY_BYTES = 4096;
 /** Two saves. A large one is about 200 KB. */
 const MAX_SYNC_BYTES = 4 * 1024 * 1024;
 const MAX_MESSAGE_CHARS = 500;
+/** For a line in a playdate: who the pet is, and the last few lines of the others. */
+const MAX_LINE_BYTES = 16_384;
 /** Chats the phone gets to show. */
 const RECENT_CHATS = 20;
 /** No letters or digits that look alike. */
@@ -121,6 +123,8 @@ export function createPhoneDoor(events) {
             return sync(req, res, phone);
         if (route === 'POST /phone/v1/talk')
             return talk(req, res, phone);
+        if (route === 'POST /phone/v1/say')
+            return say(req, res, phone);
         return refuse(res, 404, 'not-found');
     }
     function whoIs(req) {
@@ -215,6 +219,24 @@ export function createPhoneDoor(events) {
                 events.onMilestone(rewards.milestone);
             events.onChat();
             send(res, 200, { ok: true, reply: result.reply });
+        }
+        finally {
+            talking.delete(phone.id);
+        }
+    }
+    /** One line for a pet on a playdate on the phone. Nothing here remembers it. */
+    async function say(req, res, phone) {
+        if (talking.has(phone.id))
+            return refuse(res, 429, 'busy');
+        talking.add(phone.id);
+        try {
+            const body = await readBody(req, res, MAX_LINE_BYTES);
+            if (!body)
+                return;
+            const { prompt, system } = body;
+            if (typeof prompt !== 'string' || typeof system !== 'string' || !prompt.trim())
+                return refuse(res, 400, 'bad-message');
+            send(res, 200, { ok: true, text: await sayInCharacter(prompt, system, 50) });
         }
         finally {
             talking.delete(phone.id);

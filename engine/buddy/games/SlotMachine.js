@@ -4,36 +4,8 @@ import { getGlobalConfig, saveGlobalConfig } from '../../utils/config.js';
 import { updateHighScore, checkWealthTiers } from '../achievements.js';
 import { GachonBox } from '../components/GachonBox.js';
 import { PetPanel } from '../components/PetPanel.js';
-const MIN_WAGER = 15;
-const MAX_WAGER = 500;
-const STEP = 15;
-// Reel symbols — companion-themed
-export const REELS = ['🐤', '🦆', '🐙', '🦉', '🐌', '🌟', '💎', '🎰'];
-const PAYOUTS = {
-    '💎💎💎': 50,
-    '🎰🎰🎰': 20,
-    '🌟🌟🌟': 10,
-    '🐤🐤🐤': 8,
-    '🦆🦆🦆': 6,
-    '🐙🐙🐙': 5,
-    '🦉🦉🦉': 5,
-    '🐌🐌🐌': 4,
-    // Any two matching
-};
-function spin() {
-    const pick = () => REELS[Math.floor(Math.random() * REELS.length)];
-    return [pick(), pick(), pick()];
-}
-export function calcPayout(slots, wager) {
-    const key = slots.join('');
-    const mult = PAYOUTS[key];
-    if (mult)
-        return wager * mult;
-    // Two matching
-    if (slots[0] === slots[1] || slots[1] === slots[2] || slots[0] === slots[2])
-        return wager * 2;
-    return 0;
-}
+import { MAX_WAGER, MIN_WAGER, STEP } from './blackjackRules.js';
+import { calcPayout, isJackpot as isTriple, spin } from './slotReels.js';
 export function SlotMachine({ onEnd, onMilestone }) {
     const onEndRef = useRef(onEnd);
     onEndRef.current = onEnd;
@@ -46,7 +18,6 @@ export function SlotMachine({ onEnd, onMilestone }) {
         lastPayout: 0,
         netResult: 0,
         spins: 0,
-        totalJackpots: getGlobalConfig().highScores?.['slots'] || 0,
         gameOver: false,
         animFrame: 0,
         errorMsg: '',
@@ -79,9 +50,9 @@ export function SlotMachine({ onEnd, onMilestone }) {
             saveGlobalConfig(conf);
             s.netResult += payout;
             // Count named triples (all three match on a PAYOUTS key) as jackpots
-            if (PAYOUTS[finalSlots.join('')] !== undefined) {
-                s.totalJackpots++;
-                const hs = updateHighScore('slots', s.totalJackpots);
+            if (isTriple(finalSlots)) {
+                // Counts on from the save, which a sync with the phone may have raised meanwhile
+                const hs = updateHighScore('slots', (getGlobalConfig().highScores?.slots || 0) + 1);
                 if (hs.milestoneMsg)
                     onMilestoneRef.current?.(hs.milestoneMsg);
             }
@@ -169,8 +140,7 @@ export function SlotMachine({ onEnd, onMilestone }) {
     const s = gameState.current;
     const config = getGlobalConfig();
     const pts = config.globalPoints || 0;
-    const slotKey = s.slots.join('');
-    const isJackpot = !!PAYOUTS[slotKey];
+    const isJackpot = isTriple(s.slots);
     const isPartial = !isJackpot && s.lastPayout > 0;
     return (React.createElement(Box, { flexDirection: "column", flexGrow: 1 },
         React.createElement(Box, { flexGrow: 1 }),

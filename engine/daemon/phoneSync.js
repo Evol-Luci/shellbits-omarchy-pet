@@ -67,7 +67,7 @@ function buyForPhone(config, buy) {
     const chips = chipsIn(buy.item);
     // The chips themselves stay on the phone
     if (chips)
-        return payForChips(config, chips) ? { ok: true, msg: `${chips} chips are on your table.` } : { ok: false, msg: 'There are not enough points for that any more.' };
+        return payForChips(config, chips) ? { ok: true, msg: `${chips.toLocaleString('en-US')} chips are on your table.` } : { ok: false, msg: 'There are not enough points for that any more.' };
     const shown = config.companions[config.activeCompanionIndex]?.id;
     const show = (id) => { config.activeCompanionIndex = Math.max(0, config.companions.findIndex((pet) => pet.id === id)); };
     if (!config.companions.some((pet) => pet.id === buy.petId))
