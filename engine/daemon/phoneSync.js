@@ -1,6 +1,7 @@
 import { randomBytes } from 'crypto';
 import { SHOP_ITEM_IDS, buyItem } from '../buddy/shop.js';
 import { SPECIES } from '../buddy/types.js';
+import { chipsIn, payForChips } from '../phone/chips.js';
 import { PHONE_PROTOCOL } from '../phone/protocol.js';
 import { DEVICE_ONLY, mergePhoneSave, settleTogether, shiftClocks } from '../phone/sync.js';
 import { getGlobalConfig, getSaveError, saveGlobalConfig, saveTogether } from '../utils/config.js';
@@ -63,6 +64,10 @@ function answerNow() {
 }
 /** Buys for the pet on the phone's screen, and leaves the PC's own on screen here. */
 function buyForPhone(config, buy) {
+    const chips = chipsIn(buy.item);
+    // The chips themselves stay on the phone
+    if (chips)
+        return payForChips(config, chips) ? { ok: true, msg: `${chips} chips are on your table.` } : { ok: false, msg: 'There are not enough points for that any more.' };
     const shown = config.companions[config.activeCompanionIndex]?.id;
     const show = (id) => { config.activeCompanionIndex = Math.max(0, config.companions.findIndex((pet) => pet.id === id)); };
     if (!config.companions.some((pet) => pet.id === buy.petId))
@@ -99,7 +104,7 @@ export function syncPhone(phoneId, upload) {
     if (!base || !phone)
         return { error: 'bad-save' };
     const buy = upload.buy;
-    if (buy !== undefined && !(isPlainObject(buy) && SHOP_ITEM_IDS.includes(buy.item) && typeof buy.petId === 'string'))
+    if (buy !== undefined && !(isPlainObject(buy) && (SHOP_ITEM_IDS.includes(buy.item) || chipsIn(buy.item)) && typeof buy.petId === 'string'))
         return { error: 'bad-save' };
     let refused = null;
     let milestone = '';

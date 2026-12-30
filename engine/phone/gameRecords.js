@@ -11,7 +11,7 @@ const KEEP_RECEIPTS = 60;
 const KEEP_JOURNAL = 12;
 const KEEP_DAILIES = 30;
 /** High scores that count wins, of games that can be played on both sides. */
-const WIN_COUNTS = ['mastermind'];
+const WIN_COUNTS = ['mastermind', 'hangman', 'bitcipher', 'blackjack'];
 const winsOf = (save, game) => Math.max(save.winCounts?.[game] ?? 0, save.highScores?.[game] ?? 0);
 /** Both sides' changes to a count. */
 const added = (base = 0, phone = 0, pc = 0) => Math.max(0, pc + phone - base);

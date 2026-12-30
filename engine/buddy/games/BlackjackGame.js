@@ -4,51 +4,7 @@ import { getGlobalConfig, saveGlobalConfig } from '../../utils/config.js';
 import { updateHighScore, checkWealthTiers } from '../achievements.js';
 import { GachonBox } from '../components/GachonBox.js';
 import { PetPanel } from '../components/PetPanel.js';
-const SUITS = ['♠', '♥', '♦', '♣'];
-const LABELS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
-const VALUES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10, 11];
-const MIN_WAGER = 15;
-const MAX_WAGER = 500;
-const STEP = 15;
-function makeDeck() {
-    const deck = [];
-    for (const suit of SUITS)
-        for (let i = 0; i < 13; i++)
-            deck.push({ suit, value: VALUES[i], label: LABELS[i] });
-    // shuffle
-    for (let i = deck.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [deck[i], deck[j]] = [deck[j], deck[i]];
-    }
-    return deck;
-}
-export function handValue(hand) {
-    let total = hand.reduce((s, c) => s + c.value, 0);
-    let aces = hand.filter(c => c.label === 'A').length;
-    while (total > 21 && aces > 0) {
-        total -= 10;
-        aces--;
-    }
-    return total;
-}
-/** Decides a finished round. `payout` is everything returned, the stake included. */
-export function settleRound(player, dealer, stake) {
-    const pv = handValue(player);
-    const dv = handValue(dealer);
-    if (pv > 21)
-        return { outcome: 'bust', payout: 0 };
-    const playerNatural = pv === 21 && player.length === 2;
-    const dealerNatural = dv === 21 && dealer.length === 2;
-    if (playerNatural && !dealerNatural)
-        return { outcome: 'blackjack', payout: Math.floor(stake * 2.5) };
-    if (dealerNatural && !playerNatural)
-        return { outcome: 'lose', payout: 0 };
-    if (dv > 21 || pv > dv)
-        return { outcome: 'win', payout: stake * 2 };
-    if (pv === dv)
-        return { outcome: 'push', payout: stake };
-    return { outcome: 'lose', payout: 0 };
-}
+import { DEALER_STANDS, MAX_WAGER, MIN_WAGER, STEP, dealCard, handValue, makeDeck, roundText, settleRound } from './blackjackRules.js';
 function cardStr(c) { return `${c.label}${c.suit}`; }
 export function BlackjackGame({ onEnd, onMilestone }) {
     const onEndRef = useRef(onEnd);
@@ -69,7 +25,6 @@ export function BlackjackGame({ onEnd, onMilestone }) {
         netResult: 0,
         resultMsg: '',
         gamesPlayed: 0,
-        totalWins: getGlobalConfig().highScores?.['blackjack'] || 0,
         canDouble: false,
         gameOver: false,
     });
@@ -82,11 +37,6 @@ export function BlackjackGame({ onEnd, onMilestone }) {
                 clearTimeout(dealerTimerRef.current);
         };
     }, []);
-    const dealCard = (s) => {
-        if (s.deck.length < 15)
-            s.deck = makeDeck();
-        return s.deck.pop();
-    };
     const startRound = () => {
         const s = gameState.current;
         const config = getGlobalConfig();
@@ -120,7 +70,7 @@ export function BlackjackGame({ onEnd, onMilestone }) {
             if (s.gameOver)
                 return;
             const dv = handValue(s.dealerHand);
-            if (dv < 17) {
+            if (dv < DEALER_STANDS) {
                 s.dealerHand.push(dealCard(s));
                 tick();
                 dealerTimerRef.current = setTimeout(runDealer, 450);
@@ -141,19 +91,13 @@ export function BlackjackGame({ onEnd, onMilestone }) {
         config.lifetimePoints = (config.lifetimePoints || 0) + Math.max(0, net);
         config.totalBlackjackWon = (config.totalBlackjackWon || 0) + payout;
         s.netResult += net;
-        if (outcome === 'bust')
-            s.resultMsg = `Bust! You lose ${s.stake} pts.`;
-        else if (outcome === 'push')
-            s.resultMsg = 'Push. Your bet is returned.';
-        else if (outcome === 'lose')
-            s.resultMsg = `Dealer wins. You lose ${s.stake} pts.`;
-        else {
+        s.resultMsg = roundText(outcome, s.stake, net);
+        if (outcome === 'win' || outcome === 'blackjack') {
             const wealthMsg = checkWealthTiers(config);
             if (wealthMsg)
                 onMilestoneRef.current?.(wealthMsg);
-            s.resultMsg = `${outcome === 'blackjack' ? 'Blackjack!' : 'You win!'} +${net} pts.`;
-            s.totalWins++;
-            const hs = updateHighScore('blackjack', s.totalWins);
+            // Counts on from the save, which a sync with the phone may have raised meanwhile
+            const hs = updateHighScore('blackjack', (config.highScores?.blackjack || 0) + 1);
             if (hs.milestoneMsg)
                 onMilestoneRef.current?.(hs.milestoneMsg);
         }
@@ -185,7 +129,7 @@ export function BlackjackGame({ onEnd, onMilestone }) {
                 s.gamesPlayed++;
             }
             else if (s.phase === 'dealer') {
-                while (handValue(s.dealerHand) < 17)
+                while (handValue(s.dealerHand) < DEALER_STANDS)
                     s.dealerHand.push(dealCard(s));
                 settle();
             }
