@@ -6,45 +6,25 @@ import { ProgressBar } from '../ProgressBar.js';
 import { GachonBox } from '../components/GachonBox.js';
 import { useStageHidden } from '../components/ArcadeViewport.js';
 import { PetPanel } from '../components/PetPanel.js';
+import { nextTarget, timeFor } from './typingTargets.js';
 export function TypingGame({ onEnd, onMilestone }) {
-    const W = ['apple', 'snack', 'happy', 'sleep', 'dream', 'cloud', 'star', 'moon', 'smart', 'brave', 'quick', 'fetch', 'treat', 'jump', 'sweet', 'fuzzy', 'warm', 'glow', 'spark', 'heart', 'smile', 'chill', 'drink', 'water', 'clean', 'grass', 'purr', 'bark', 'run', 'play', 'love', 'food', 'soft', 'cozy', 'rest', 'paws', 'tail', 'bone', 'toy', 'ball', 'walk', 'park', 'tree', 'sun', 'friend', 'home', 'care', 'pet', 'good', 'joy'];
-    const S = ['I am your ShellBit', 'Let us play a game', 'Can I have a snack', 'You are my friend', 'What a wonderful day', 'Time for a walk', 'I love to sleep', 'Catch the ball', 'Good boy', 'Fetch the stick', 'Rub my belly', 'I am very hungry', 'Let us take a nap', 'You make me happy', 'A sunny day outside', 'Running in the park', 'Such a good pet', 'Time for dinner', 'Clean my room', 'Sing a song', 'Look at the stars', 'A beautiful morning', 'Let us go explore', 'Where is my toy', 'I need some water'];
-    const L = ['f', 'j', 'k', 'd', 's', 'a', 'l', 'q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', 'z', 'x', 'c', 'v', 'b', 'n', 'm'];
-    const getWord = () => W[Math.floor(Math.random() * W.length)];
-    const getSentence = () => S[Math.floor(Math.random() * S.length)];
-    const getLetter = () => L[Math.floor(Math.random() * L.length)];
     const onEndRef = useRef(onEnd);
     onEndRef.current = onEnd;
     const onMilestoneRef = useRef(onMilestone);
     onMilestoneRef.current = onMilestone;
     const typingHighScore = getGlobalConfig().highScores?.typing || 0;
-    const level1 = Math.max(5, Math.floor(typingHighScore * 0.2));
-    const level2 = Math.max(20, Math.floor(typingHighScore * 0.5));
-    const getTargetForWins = (w) => {
-        if (w >= level2)
-            return getSentence();
-        if (w >= level1)
-            return getWord();
-        return getLetter();
-    };
-    const calculateTimeMs = (w, target) => {
-        const chars = target.length;
-        const base = 2500 + chars * 400;
-        const speedup = Math.min(1500, w * 50);
-        return Math.max(800 + chars * 150, base - speedup);
-    };
     const [wins, _setWins] = useState(0);
     const winsRef = useRef(0);
     const setWins = (fn) => { const next = fn(winsRef.current); winsRef.current = next; _setWins(next); };
-    const [target, setTarget] = useState(() => getTargetForWins(0));
+    const [target, setTarget] = useState(() => nextTarget(0, typingHighScore));
     const targetRef = useRef(target);
     const [typed, setTyped] = useState('');
     const typedRef = useRef('');
     const [typoFlash, setTypoFlash] = useState(false);
     const typoTimerRef = useRef(null);
     const endTimerRef = useRef(null);
-    const [timeLeftMs, setTimeLeftMs] = useState(calculateTimeMs(0, target));
-    const baseTimeMsRef = useRef(calculateTimeMs(0, target));
+    const [timeLeftMs, setTimeLeftMs] = useState(timeFor(0, target));
+    const baseTimeMsRef = useRef(timeFor(0, target));
     const [gameOver, setGameOver] = useState(false);
     const gameOverRef = useRef(false);
     const newHighScoreRef = useRef(false);
@@ -124,12 +104,12 @@ export function TypingGame({ onEnd, onMilestone }) {
                     newHighScoreRef.current = true;
                 if (hs.milestoneMsg)
                     onMilestoneRef.current?.(hs.milestoneMsg);
-                const newTarget = getTargetForWins(winsRef.current);
+                const newTarget = nextTarget(winsRef.current, typingHighScore);
                 targetRef.current = newTarget;
                 setTarget(newTarget);
                 typedRef.current = '';
                 setTyped('');
-                const newTime = calculateTimeMs(winsRef.current, newTarget);
+                const newTime = timeFor(winsRef.current, newTarget);
                 baseTimeMsRef.current = newTime;
                 setTimeLeftMs(newTime);
             }

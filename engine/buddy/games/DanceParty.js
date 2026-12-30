@@ -5,8 +5,7 @@ import { updateHighScore } from '../achievements.js';
 import { GachonBox } from '../components/GachonBox.js';
 import { useGameRoom, usePauseWhenHidden } from '../components/ArcadeViewport.js';
 import { PetPanel } from '../components/PetPanel.js';
-// Standard rhythm lane order: Left, Down, Up, Right (matches ← ↓ ↑ → and A S W D)
-const LANE_LABELS = ['←', '↓', '↑', '→'];
+import { LANE_LABELS, beat, beatMs, newDanceRun, step } from './danceFloor.js';
 export function DanceParty({ onEnd, onMilestone }) {
     const onEndRef = useRef(onEnd);
     onEndRef.current = onEnd;
@@ -15,17 +14,9 @@ export function DanceParty({ onEnd, onMilestone }) {
     // Taller windows show arrows earlier; the hit zone stays the bottom two rows.
     const last = Math.max(10, Math.min(16, useGameRoom().rows - 15)) - 1;
     const gameState = useRef({
-        arrows: [],
-        lives: 3,
-        score: 0,
-        streak: 0,
-        tickCount: 0,
-        nextId: 0,
+        ...newDanceRun(),
         paused: false,
         gameOver: false,
-        flashHit: [0, 0, 0, 0],
-        feedback: '',
-        feedbackTicks: 0,
         newHighScore: false,
     });
     const endTimerRef = useRef(null);
@@ -37,49 +28,17 @@ export function DanceParty({ onEnd, onMilestone }) {
             if (s.gameOver)
                 return;
             if (!s.paused) {
-                s.tickCount++;
-                let died = false;
-                s.arrows.forEach(a => { if (!a.hit)
-                    a.y++; });
-                const missed = s.arrows.filter(a => a.y > last && !a.hit).length;
-                if (missed > 0) {
-                    s.lives -= missed;
-                    s.streak = 0;
-                    s.feedback = 'MISS!';
-                    s.feedbackTicks = 3;
-                    if (s.lives <= 0) {
-                        s.gameOver = true;
-                        died = true;
-                    }
-                }
-                s.arrows = s.arrows.filter(a => a.y <= last && !a.hit);
-                for (let i = 0; i < 4; i++) {
-                    if (s.flashHit[i] > 0)
-                        s.flashHit[i]--;
-                }
-                if (s.feedbackTicks > 0) {
-                    s.feedbackTicks--;
-                    if (s.feedbackTicks === 0)
-                        s.feedback = '';
-                }
-                if (died) {
+                if (!beat(s, last)) {
+                    s.gameOver = true;
                     setRenderTrigger(t => t + 1);
                     endTimerRef.current = setTimeout(() => onEndRef.current(s.score >= 10, s.newHighScore, undefined, s.score), 1500);
                     return;
                 }
-                const spawnFreq = Math.max(3, 10 - Math.floor(s.score / 20));
-                if (s.tickCount % spawnFreq === 0) {
-                    const count = (s.score > 50 && Math.random() < 0.3) ? 2 : 1;
-                    const lanes = [0, 1, 2, 3].sort(() => Math.random() - 0.5).slice(0, count);
-                    lanes.forEach(l => {
-                        s.arrows.push({ id: s.nextId++, lane: l, y: 0, hit: false });
-                    });
-                }
                 setRenderTrigger(t => t + 1);
             }
-            timer = setTimeout(tick, Math.max(70, 140 - s.score * 0.75));
+            timer = setTimeout(tick, beatMs(s.score));
         };
-        timer = setTimeout(tick, 140);
+        timer = setTimeout(tick, beatMs(0));
         return () => {
             clearTimeout(timer);
             if (endTimerRef.current)
@@ -116,33 +75,12 @@ export function DanceParty({ onEnd, onMilestone }) {
             lane = 3;
         if (lane === null)
             return;
-        // Pick the lowest (closest to target) unhit arrow in this lane within hit window (the last three rows)
-        let bestIdx = -1;
-        let bestY = -1;
-        for (let i = 0; i < s.arrows.length; i++) {
-            const a = s.arrows[i];
-            if (!a.hit && a.lane === lane && a.y >= last - 2 && a.y <= last && a.y > bestY) {
-                bestY = a.y;
-                bestIdx = i;
-            }
-        }
-        if (bestIdx !== -1) {
-            s.arrows[bestIdx].hit = true;
-            s.score++;
-            s.streak++;
-            s.flashHit[lane] = 3;
-            s.feedback = bestY >= last - 1 ? 'PERFECT!' : 'GOOD!';
-            s.feedbackTicks = 3;
+        if (step(s, lane, last)) {
             const hs = updateHighScore('dance', s.score);
             if (hs.isNewHighScore)
                 s.newHighScore = true;
             if (hs.milestoneMsg)
                 onMilestoneRef.current?.(hs.milestoneMsg);
-        }
-        else {
-            s.streak = 0;
-            s.feedback = 'MISS!';
-            s.feedbackTicks = 3;
         }
         setRenderTrigger(t => t + 1);
     }, { ignoreRepeats: true });
